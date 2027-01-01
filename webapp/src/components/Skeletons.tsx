@@ -39,7 +39,7 @@ export function CardsSkeleton() {
 }
 
 export function ChartsSkeleton() {
-  const panels = ['h-[124px]', 'h-[124px]', 'h-[56px]', 'h-[70px]', 'h-[162px]'];
+  const cards = [4, 1, 2]; // panels per card: sea, tide, land (spec 0026)
   return (
     <section aria-hidden="true" className="mt-6">
       {/* toolbar */}
@@ -55,15 +55,18 @@ export function ChartsSkeleton() {
           ))}
         </div>
       </div>
-      {/* heat-ribbon + hover card */}
+      {/* history ribbon */}
       <Skel className="mb-[0.9rem] h-12 w-full" />
-      <Skel className="mb-[0.7rem] h-[2.4rem] w-full rounded-[0.7rem]" />
-      {/* chart wells */}
-      <div className="rounded-2xl border border-line bg-surface-2 px-4 pb-4 pt-3">
-        {panels.map((h, i) => (
-          <div key={i}>
-            <Skel className="my-[0.4rem] ml-[0.2rem] h-3 w-28" />
-            <Skel className={cn('w-full', h)} />
+      <div className="flex flex-col gap-3">
+        {cards.map((n, c) => (
+          <div key={c} className="rounded-2xl border border-line bg-surface px-4 pb-4 pt-3">
+            <Skel className="h-6 w-14" />
+            {Array.from({ length: n }).map((_, i) => (
+              <div key={i}>
+                <Skel className="mb-2 mt-4 h-4 w-28" />
+                <Skel className="h-[100px] w-full md:h-[124px]" />
+              </div>
+            ))}
           </div>
         ))}
       </div>

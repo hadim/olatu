@@ -4,7 +4,7 @@
 // charts read as one system. 24×24 grid, 2px round strokes.
 //
 // One source of truth (ICON_PATHS) feeds both the React components (banner, JSX) and
-// `iconSvg()` (raw markup for the chart, which builds its titles/hover card via the DOM).
+// `iconSvg()` (raw markup for the chart, which builds its bar and marks via the DOM).
 
 import type { SVGProps } from 'react';
 
@@ -101,7 +101,7 @@ export const CloseIcon = (p: IconProps) => <Icon {...p} name="close" />;
 export const BookIcon = (p: IconProps) => <Icon {...p} name="book" />;
 export const AlertIcon = (p: IconProps) => <Icon {...p} name="alert" />;
 
-/** Raw `<svg>` markup for DOM/innerHTML contexts (the uPlot panel titles + hover card). */
+/** Raw `<svg>` markup for DOM/innerHTML contexts (the uPlot panels + scrub bar). */
 export function iconSvg(name: IconName, opts: { size?: number; color?: string; className?: string } = {}): string {
   const { size = 14, color, className } = opts;
   const cls = className ? ` class="${className}"` : '';

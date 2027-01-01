@@ -14,7 +14,8 @@ import { getLocale, setLocale as paraglideSetLocale, locales } from '@/paraglide
 import { m } from '@/paraglide/messages';
 
 export type Locale = (typeof locales)[number];
-export type MessageKey = keyof typeof m;
+/** The messages that stand on their own: one with a placeholder is called by name, with its inputs. */
+export type MessageKey = { [K in keyof typeof m]: (typeof m)[K] extends (inputs?: Record<never, never>) => string ? K : never }[keyof typeof m];
 
 export const LOCALES = locales as readonly Locale[];
 export const LOCALE_LABELS: Record<Locale, string> = {
