@@ -205,6 +205,7 @@
   "cc_pressure": "Pression",
   "cc_shore": "Vent / houle",
   "cc_wind_none": "Aucune station de vent à proximité",
+  "cc_wind_loading": "Chargement du vent…",
   "cc_wind_unavailable": "Données de vent indisponibles",
   "station_kind_coastal_semaphore": "sémaphore côtier",
   "station_kind_airport_plateau": "aéroport, plateau",

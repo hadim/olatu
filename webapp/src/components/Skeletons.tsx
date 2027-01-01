@@ -21,6 +21,27 @@ export function TideSkeleton() {
   );
 }
 
+/** What goes under a card's header: also used alone, by a card whose own source is still loading. */
+export function CardBodySkeleton({ items }: { items: number }) {
+  return (
+    <div aria-hidden="true">
+      <div className="mb-4 flex items-center justify-between gap-6">
+        <div className="flex flex-col gap-2.5">
+          <Skel className="h-3.5 w-36" />
+          <Skel className="h-16 w-40" />
+        </div>
+        <Skel className="h-24 w-24 rounded-full" />
+      </div>
+      <div className="flex gap-4">
+        {Array.from({ length: items - 1 }).map((_, i) => (
+          <Skel key={i} className="h-9 flex-1" />
+        ))}
+      </div>
+      <Skel className="mt-4 h-5 w-48" />
+    </div>
+  );
+}
+
 /** The two cards: dial, hero and list, in the arrangement the real ones take at this width. */
 export function CardsSkeleton() {
   return (
@@ -31,18 +52,7 @@ export function CardsSkeleton() {
             <Skel className="h-6 w-16" />
             <Skel className="h-3.5 w-32" />
           </div>
-          <div className="mb-4 flex items-center justify-between gap-6">
-            <div className="flex flex-col gap-2.5">
-              <Skel className="h-3.5 w-36" />
-              <Skel className="h-16 w-40" />
-            </div>
-            <Skel className="h-24 w-24 rounded-full" />
-          </div>
-          <div className="flex gap-4">
-            {Array.from({ length: items - 1 }).map((_, i) => (
-              <Skel key={i} className="h-9 flex-1" />
-            ))}
-          </div>
+          <CardBodySkeleton items={items} />
         </div>
       ))}
     </section>
