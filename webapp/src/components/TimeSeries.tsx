@@ -2327,7 +2327,7 @@ export default function TimeSeries({
         </div>
       </div>
 
-      <div ref={foldRef} className="scroll-mt-[4.2rem] lg:scroll-mt-[4rem]" />
+      <div ref={foldRef} className="scroll-mt-[6.5rem] xl:scroll-mt-[4rem]" />
       {showSettings && (
         <div className="mb-[0.9rem] rounded-[0.9rem] border border-line bg-surface p-4">
           <div className="flex flex-wrap items-center gap-[0.4rem]" role="group" aria-label={m.chart_smoothing()}>
