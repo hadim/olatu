@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TopBar, { PlainTopBar } from './components/TopBar';
 import TabBar from './components/TabBar';
 import CurrentConditions from './components/CurrentConditions';
-import TideStrip, { NextTidesCard } from './components/TideStrip';
+import TideStrip, { NextTidesCard, TideUnavailable } from './components/TideStrip';
 import TidesPage from './components/TidesPage';
 import TimeSeries from './components/TimeSeries';
 import Glossary from './components/Glossary';
@@ -82,6 +82,9 @@ export default function App() {
   // Tide extrema (marée). Best-effort + campaign-tagged like `history`; absent for a buoy
   // with no key/site, in which case the banner strip + chart panel show the empty-state.
   const [tides, setTides] = useState<{ campaign: string; tides: Tides | null } | null>(null); // null = not settled yet
+  // A failed tide file is asked for again by the periodic refresh, not only on a reload.
+  const [tideTry, setTideTry] = useState(0);
+  const tideFailedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   // Soft failure: the page IS showing data (painted from the local cache) but the network
   // copy didn't arrive. Distinct from `error`, which means "nothing to show at all".
@@ -187,6 +190,7 @@ export default function App() {
       const manifest = await loadManifest(c);
       if (c !== campaignRef.current) return; // buoy switched mid-flight
       setRefreshError(false);
+      if (tideFailedRef.current) setTideTry((n) => n + 1);
       if (manifest.generated_at === generatedAtRef.current) return;
       const [latest, recent] = await Promise.all([loadLatest(c), loadRecent(c)]);
       if (c !== campaignRef.current) return;
@@ -237,6 +241,8 @@ export default function App() {
   const tideData = tides && tides.campaign === campaign ? tides.tides : null;
   // The tide opens the page, so its room is held while it loads: the cards must not jump down.
   const tidePending = !!ready?.manifest.tide && tides?.campaign !== campaign;
+  const tideFailed = !!ready?.manifest.tide && !tidePending && !tideData;
+  tideFailedRef.current = tideFailed;
 
   // Resolved wind station for this buoy: the user's per-buoy override, else the manifest default
   // (nearest station). null → no station in range → wind empty-state. Race-tagged like tides.
@@ -344,7 +350,7 @@ export default function App() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tidePort]);
+  }, [tidePort, tideTry]);
 
   // Load the paired station's tiers (buoy-shaped: manifest + latest readings). Keyed on the
   // resolved station so a station override reloads it; tagged {campaign, station} for race safety.
@@ -449,6 +455,8 @@ export default function App() {
                 {/* The next tide first (spec 0027): whole strip on a desktop, two figures on a phone. */}
                 {tidePending ? (
                   <TideSkeleton />
+                ) : tideFailed ? (
+                  <TideUnavailable />
                 ) : phone ? (
                   <NextTidesCard tides={tideData} tz={ready.manifest.timezone} />
                 ) : (
@@ -468,7 +476,9 @@ export default function App() {
               </>
             )}
 
-            {phone && route === 'tides' && <TidesPage tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />}
+            {phone && route === 'tides' && (
+              tidePending ? <TideSkeleton /> : tideFailed ? <TideUnavailable /> : <TidesPage tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />
+            )}
 
             {(!phone || chartsSeen || route === 'charts') && (
               <div hidden={!shows('charts')}>

@@ -24,16 +24,17 @@ export default function NextTides({ events, now, tz, heights = false, className 
   if (i < 0) return null;
 
   return (
-    <span className={cn('grid grid-cols-2 gap-x-4', className)}>
+    <span className={cn('grid grid-cols-2 gap-x-3', className)}>
       {events.slice(i, i + 2).map((e, k) => {
         const high = e.kind === 'high';
         return (
-          <span key={e.t} className={cn('flex min-w-0 flex-col', k === 1 && 'border-l border-[color-mix(in_oklab,var(--c-tide)_30%,transparent)] pl-4')}>
+          <span key={e.t} className={cn('flex min-w-0 flex-col', k === 1 && 'border-l border-[color-mix(in_oklab,var(--c-tide)_30%,transparent)] pl-3')}>
             <span className="flex items-baseline gap-1.5 whitespace-nowrap text-[0.84rem] text-muted">
               <span aria-hidden="true" className="text-[0.7em] text-[color:var(--tide-ink)]">{high ? '▲' : '▼'}</span>
               <span>
                 {high ? m.tide_high() : m.tide_low()}
-                {heights && `, ${fmtNumber(e.h, locale, 1)} m`}
+                {/* no room for it on the narrowest phones; the calendar has it too */}
+                {heights && <span className="max-[359px]:hidden">, {fmtNumber(e.h, locale, 1)} m</span>}
               </span>
             </span>
             <span

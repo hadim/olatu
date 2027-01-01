@@ -264,6 +264,7 @@
   "shore_cross": "Vent latéral par rapport à la houle",
   "tides_legend": "Pleines mers en clair, basses mers en gris",
   "tides_coef_max": "coef. max",
+  "tide_unavailable": "Prédictions de marée indisponibles pour le moment.",
   "tides_none": "Pas de prédictions de marée pour cette bouée.",
   "settings_theme": "Thème",
   "settings_theme_dark": "Sombre",

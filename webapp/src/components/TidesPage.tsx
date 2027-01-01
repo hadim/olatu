@@ -39,7 +39,9 @@ export default function TidesPage({ tides, tz, lat, lon }: { tides: Tides | null
 
   return (
     <div className="flex flex-col gap-5">
-      <NextTides events={tides.events} now={now} tz={tz} heights className={TIDE_CARD} />
+      <section aria-label={m.tide_title()}>
+        <NextTides events={tides.events} now={now} tz={tz} heights className={TIDE_CARD} />
+      </section>
       <section aria-label={title} className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="m-0 font-display text-[1.35rem] font-semibold leading-tight text-fg first-letter:uppercase">{title}</h2>

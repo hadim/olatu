@@ -264,6 +264,7 @@
   "shore_cross": "Wind across the swell",
   "tides_legend": "High tides in bright, low tides in grey",
   "tides_coef_max": "max coef.",
+  "tide_unavailable": "Tide predictions are unavailable right now.",
   "tides_none": "No tide predictions for this buoy.",
   "settings_theme": "Theme",
   "settings_theme_dark": "Dark",

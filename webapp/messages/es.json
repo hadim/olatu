@@ -264,6 +264,7 @@
   "shore_cross": "Viento lateral respecto al oleaje",
   "tides_legend": "Pleamares en claro, bajamares en gris",
   "tides_coef_max": "coef. máx.",
+  "tide_unavailable": "Las predicciones de marea no están disponibles por ahora.",
   "tides_none": "No hay predicciones de marea para esta boya.",
   "settings_theme": "Tema",
   "settings_theme_dark": "Oscuro",

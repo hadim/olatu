@@ -70,9 +70,21 @@ export function NextTidesCard({ tides, tz }: { tides: Tides | null; tz: string }
   const now = useNow(30_000);
   if (!tides || !tidePhase(tides.events, now)) return null;
   return (
-    <a href={routeHref('tides')} className={cn(TIDE_CARD, 'mb-3 block no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent')}>
-      <NextTides events={tides.events} now={now} tz={tz} />
-    </a>
+    <section className="mb-3">
+      <h2 className="sr-only">{m.tide_title()}</h2>
+      <a href={routeHref('tides')} className={cn(TIDE_CARD, 'block no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent')}>
+        <NextTides events={tides.events} now={now} tz={tz} />
+        <span className="sr-only">, {m.nav_tides()}</span>
+      </a>
+    </section>
+  );
+}
+
+/** The buoy has a port but its predictions could not be read: say so, in the same room. */
+export function TideUnavailable() {
+  useLocale();
+  return (
+    <p role="status" className={cn(TIDE_CARD, 'm-0 mb-3 flex min-h-[6.3rem] items-center md:min-h-32 text-[0.9rem] text-muted')}>{m.tide_unavailable()}</p>
   );
 }
 
