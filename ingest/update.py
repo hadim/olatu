@@ -47,7 +47,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -322,7 +322,7 @@ def pull(work: Path, campaign: str, repo: str, token: str | None) -> None:
     # run, or CI's cached copy would rebuild the tiers from a stale archive. Only after the
     # full pull above — synced first, this year's file alone would satisfy "some archive
     # exists" on a fresh mirror and the past years would never come down.
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
     sync_bucket(
         src,
         str(raw),
@@ -432,7 +432,7 @@ def snapshot_reel(work: Path, campaign: str, repo: str, token: str | None) -> No
     # Only the reels a refresh can still change: this year's, plus last year's through
     # January. The years backfilled from the API (spec 0022) are frozen, and copying five
     # of them into a dated key every day would be pure churn.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     live = {now.year, now.year - 1} if now.month == 1 else {now.year}
     reels = sorted(
         r
@@ -442,7 +442,7 @@ def snapshot_reel(work: Path, campaign: str, repo: str, token: str | None) -> No
     if not reels:
         return
     prefix = f"{_buoy_prefix(campaign)}/backup"
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
     fs = HfFileSystem(token=token)
 
     def dates() -> list[str]:
@@ -462,9 +462,9 @@ def snapshot_reel(work: Path, campaign: str, repo: str, token: str | None) -> No
         )
         ui.detail(f"snapshot {campaign} reel → {prefix}/{today}/")
 
-    cutoff = (
-        datetime.now(timezone.utc) - timedelta(days=REEL_BACKUP_RETENTION_DAYS)
-    ).strftime("%Y-%m-%d")
+    cutoff = (datetime.now(UTC) - timedelta(days=REEL_BACKUP_RETENTION_DAYS)).strftime(
+        "%Y-%m-%d"
+    )
     stale = [d for d in dates() if d < cutoff]
     victims: list[str] = []
     for d in stale:
@@ -500,7 +500,7 @@ def _api_due(interval_min: int, now: datetime | None = None) -> bool:
     """
     if interval_min <= CRON_STEP_MIN:
         return True
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     slot = (now.hour * 60 + now.minute) // CRON_STEP_MIN * CRON_STEP_MIN
     return slot % interval_min == 0
 
