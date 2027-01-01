@@ -36,7 +36,7 @@ import json
 import os
 import sys
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -91,7 +91,7 @@ class QuotaExhausted(FeedUnavailable):
 
 
 def _utc_today() -> date:
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
 # --------------------------------------------------------------------------- fetch
@@ -324,7 +324,7 @@ def live_window(
     outage longer than that into a permanent hole, while one request from the newest
     reading refills any outage up to a year.
     """
-    today = (now or datetime.now(timezone.utc)).date()
+    today = (now or datetime.now(UTC)).date()
     start = today - LIVE_LOOKBACK
     newest = newest_reading(src, campaign)
     if newest is not None:

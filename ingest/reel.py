@@ -18,7 +18,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -113,7 +113,7 @@ def validate_rows(rows: list[dict]) -> pl.DataFrame:
         raise FeedError("timestamps are not on the :00/:30 grid")
 
     newest = df[DT].max()
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = datetime.now(UTC).replace(tzinfo=None)
     if newest > now + FUTURE_TOLERANCE:
         raise FeedError(
             f"newest row {newest} is in the future (now {now}); clock/tz fault?"

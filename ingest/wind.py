@@ -43,7 +43,7 @@ import shutil
 import tempfile
 import time
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
 
@@ -408,7 +408,7 @@ def live_targets(
     Points older than `DPOBS_RETENTION_H` are never requested: the API no longer has them, so
     that is exactly where a hole becomes permanent.
     """
-    now = _floor6(now or datetime.now(timezone.utc).replace(tzinfo=None))
+    now = _floor6(now or datetime.now(UTC).replace(tzinfo=None))
     tail_from = now - timedelta(minutes=LIVE_LOOKBACK_MIN)
     floor = now - timedelta(hours=min(heal_hours, DPOBS_RETENTION_H))
     have = {d for d in known[DT].to_list() if d is not None} if known.height else set()
@@ -689,7 +689,7 @@ def build_station(wind_root: Path, sid: str) -> int:
     manifest = {
         "station": station,
         "source": WIND_SOURCE,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "timezone": "Europe/Paris",
         "cadence": "hourly (history) + 6-min (live)",
         # An accumulation only means something with its window named (specs/0018 §2). The window
@@ -703,8 +703,8 @@ def build_station(wind_root: Path, sid: str) -> int:
             "daily": "1d",  # the total for the UTC day beginning at the stamp
         },
         "span": {
-            "start": merged[DT].min().replace(tzinfo=timezone.utc).isoformat(),
-            "end": merged[DT].max().replace(tzinfo=timezone.utc).isoformat(),
+            "start": merged[DT].min().replace(tzinfo=UTC).isoformat(),
+            "end": merged[DT].max().replace(tzinfo=UTC).isoformat(),
         },
         "rows": merged.height,
         "variables": [

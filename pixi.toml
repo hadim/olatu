@@ -49,18 +49,18 @@ lint = "ruff check --fix ."
 check = { depends-on = ["format", "lint"] }
 
 [dependencies]
-python = ">=3.13,<4"
-polars = ">=1.42.0"
-pyarrow = ">=24.0.0"
+python = ">=3.14,<3.15"
+polars = ">=1.43.0,<2"
+pyarrow = ">=25.0.0,<26"
 # HTTP client for the CANDHIS, api-maree.fr and Météo-France APIs:
-httpx = ">=0.28"
+httpx = ">=0.29,<0.30"
 # Publishes the built tiers + raw CSVs to the HF dataset (hadim/olatu) and provides
 # the `hf` CLI (OIDC trusted-publisher uploads in CI). See specs/0004 §6.
-huggingface_hub = ">=1.21.0"
+huggingface_hub = ">=1.24.0,<2"
 # Pretty, legible CLI for the data pipeline (typer commands + rich output). In
 # [dependencies] (the default feature) so the lean `data` CI env gets them too.
-typer = ">=0.26.8"
-rich = ">=15.0.0"
+typer = ">=0.35,<1"
+rich = ">=15.0.0,<16"
 
 # Frontend toolchain — only for local `pixi run webapp`; CI deploy uses actions/setup-node.
 [feature.web.dependencies]
@@ -68,7 +68,7 @@ nodejs = ">=22"
 
 # Lint/format — not needed by the data refresh.
 [feature.dev.dependencies]
-ruff = ">=0.15.20"
+ruff = ">=0.17.8"
 
 [environments]
 # `default` is the full local env (data core + web + dev). The refresh CI installs the

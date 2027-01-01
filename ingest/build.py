@@ -20,7 +20,7 @@ from __future__ import annotations
 import argparse
 import glob
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -257,8 +257,8 @@ def coverage(df: pl.DataFrame, col: str) -> dict | None:
     if s.height == 0:
         return None
     return {
-        "start": s[DT].min().replace(tzinfo=timezone.utc).isoformat(),
-        "end": s[DT].max().replace(tzinfo=timezone.utc).isoformat(),
+        "start": s[DT].min().replace(tzinfo=UTC).isoformat(),
+        "end": s[DT].max().replace(tzinfo=UTC).isoformat(),
     }
 
 
@@ -365,8 +365,8 @@ def build(src: Path, out: Path, campaign: str = CAMPAIGN_ID) -> None:
         if station is not None
         else None
     )
-    span_start = merged[DT].min().replace(tzinfo=timezone.utc).isoformat()
-    span_end = merged[DT].max().replace(tzinfo=timezone.utc).isoformat()
+    span_start = merged[DT].min().replace(tzinfo=UTC).isoformat()
+    span_end = merged[DT].max().replace(tzinfo=UTC).isoformat()
     manifest = {
         "buoy": meta,
         # The buoy data's OWN Licence Ouverte attribution -- top level, exactly where a wind
@@ -378,7 +378,7 @@ def build(src: Path, out: Path, campaign: str = CAMPAIGN_ID) -> None:
         "source": candhis_source(campaign, updated=span_end),
         "tide": tide_block,
         "wind": wind_block,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "timezone": meta["timezone"],
         "span": {"start": span_start, "end": span_end},
         "rows": merged.height,

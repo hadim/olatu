@@ -27,7 +27,7 @@ from __future__ import annotations
 import argparse
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -63,15 +63,15 @@ class TideError(RuntimeError):
 
 def _parse_iso_utc(s: str) -> float:
     """Parse an ISO-8601 instant to an epoch (s). Naive values are treated as UTC."""
-    d = datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
+    d = datetime.fromisoformat(s.strip())
     if d.tzinfo is None:
-        d = d.replace(tzinfo=timezone.utc)
+        d = d.replace(tzinfo=UTC)
     return d.timestamp()
 
 
 def _day_midnight_utc(epoch_s: float) -> datetime:
-    d = datetime.fromtimestamp(epoch_s, tz=timezone.utc)
-    return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+    d = datetime.fromtimestamp(epoch_s, tz=UTC)
+    return datetime(d.year, d.month, d.day, tzinfo=UTC)
 
 
 # --------------------------------------------------------------------------------- fetch
