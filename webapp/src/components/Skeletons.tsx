@@ -10,6 +10,17 @@ function Skel({ className }: { className?: string }) {
   return <div className={cn('skeleton', className)} />;
 }
 
+/** The tide, which opens the page: two figures on a phone, the whole strip from 768 px. */
+export function TideSkeleton() {
+  return (
+    <div aria-hidden="true" className="mb-3 flex h-[6.3rem] items-center gap-7 rounded-[1.1rem] border border-line bg-surface px-4 md:h-32">
+      <Skel className="h-16 flex-1 md:w-56 md:flex-none" />
+      <Skel className="h-16 flex-1" />
+      <Skel className="hidden h-16 w-40 md:block" />
+    </div>
+  );
+}
+
 /** The two cards: dial, hero and list, in the arrangement the real ones take at this width. */
 export function CardsSkeleton() {
   return (

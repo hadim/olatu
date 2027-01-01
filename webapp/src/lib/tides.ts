@@ -100,8 +100,6 @@ export interface TidePhase {
   coef: number | null;
   /** Interpolated current sea level (m), raised-cosine. */
   height: number;
-  /** Milliseconds until the next extremum. */
-  msToNext: number;
   label: TidePhaseLabel;
 }
 
@@ -138,7 +136,7 @@ export function tidePhase(events: TideEvent[], now: number): TidePhase | null {
   // end of the bracket is the high one — the same number either side of a PM.
   const coef = (rising ? next.coef : previous.coef) ?? null;
 
-  return { previous, next, progress, rising, amplitude, coef, height, msToNext: next.t - now, label };
+  return { previous, next, progress, rising, amplitude, coef, height, label };
 }
 
 /** Reconstructed water level (m) at epoch **seconds**, raised-cosine between the bracketing

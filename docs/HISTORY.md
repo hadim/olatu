@@ -9,6 +9,15 @@ entry here — keep CLAUDE.md a stable operating manual. Intent & decisions live
 
 ---
 
+## 2027-01-01 — The next tide comes first (spec 0027)
+
+- **`NextTides`**: the next high and low water, hour and time left, read across midnight. It opens the
+  page: in `TideStrip`, now above the two cards, on a desktop; in `NextTidesCard` on a phone, where the
+  countdown was missing. Also on top of the Tides tab, with heights.
+- `App` tells "tides loading" (`tidePending`, room held by `TideSkeleton`) from "file unreadable"
+  (`tideFailed`, said in words and asked for again by the periodic refresh) from "no port here".
+- `useNow` ticks at once when the page comes back, so a phone that slept never shows a past countdown.
+
 ## 2027-01-01 — Charts in three cards, read at a time (spec 0026)
 
 - **Three cards** (`.ts-card`, `makeCard` in `TimeSeries`): Sea, Tide, Land, each with its time axis,

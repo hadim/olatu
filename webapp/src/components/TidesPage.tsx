@@ -1,5 +1,5 @@
 // The phone's Tides tab (spec 0025 §5): one day drawn large, then the days to come as a tide table.
-// Tapping a day draws it; the calendar reaches every other day the predictions cover.
+// The next high and low water stay on top whatever the day drawn (spec 0027). Tapping a day draws it; the calendar reaches every other day the predictions cover.
 
 import { useMemo, useState } from 'react';
 import { useLocale } from '@/lib/i18n';
@@ -7,12 +7,13 @@ import { useUnits } from '@/lib/units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/lib/utils';
 import { DAY_MS } from '../lib/calendar';
-import { fmtNumber, fmtTimeOfDay } from '../lib/format';
+import { fmtTimeOfDay } from '../lib/format';
 import { groupTidesByDay, tideMagnitude, tidePhase, zonedDayIndex, zonedDayStart, type Tides } from '../lib/tides';
 import { useNow } from '../lib/useNow';
+import NextTides from './NextTides';
 import TideCalendar from './TideCalendar';
 import TideDayCurve from './TideDayCurve';
-import { PHASE_KEY, SunLine, TideRange } from './TideStrip';
+import { PHASE_KEY, SunLine, TIDE_CARD, TideRange } from './TideStrip';
 
 /** Days listed from today: two weeks is one full spring to neap to spring cycle. */
 const DAYS_AHEAD = 15;
@@ -30,7 +31,6 @@ export default function TidesPage({ tides, tz, lat, lon }: { tides: Tides | null
   if (!tides || !days.size) return <p className="my-10 text-center text-[0.95rem] text-muted">{m.tides_none()}</p>;
 
   const phase = di === today ? tidePhase(tides.events, now) : null;
-  const nextHigh = day?.events.find((e) => e.kind === 'high' && e.t > now);
   const title = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(di * DAY_MS));
   const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
   // "08:12 AM" does not fit four to a line on a phone; "08:12" does.
@@ -39,6 +39,9 @@ export default function TidesPage({ tides, tz, lat, lon }: { tides: Tides | null
 
   return (
     <div className="flex flex-col gap-5">
+      <section aria-label={m.tide_title()}>
+        <NextTides events={tides.events} now={now} tz={tz} heights className={TIDE_CARD} />
+      </section>
       <section aria-label={title} className="flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="m-0 font-display text-[1.35rem] font-semibold leading-tight text-fg first-letter:uppercase">{title}</h2>
@@ -48,13 +51,7 @@ export default function TidesPage({ tides, tz, lat, lon }: { tides: Tides | null
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[0.84rem] text-muted">
           {phase && (
             <span>
-              {nextHigh ? (
-                <>
-                  {m.tides_next_high()} <strong className="font-display font-semibold text-fg">{fmtTimeOfDay(nextHigh.t, locale, tz, units.clock)}, {fmtNumber(nextHigh.h, locale, 2)} m</strong>
-                </>
-              ) : (
-                m[PHASE_KEY[phase.label]]()
-              )}
+              {m.tide_title()} {m[PHASE_KEY[phase.label]]().toLocaleLowerCase(locale)}
             </span>
           )}
           {day?.marnage != null && <TideRange range={day.marnage} coef={day.coef} />}
