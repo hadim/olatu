@@ -876,6 +876,13 @@ export default function TimeSeries({
   const [navYear, setNavYear] = useState<number | null>(null);
   const [showJump, setShowJump] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  // What the sticky bar opens sits under the bar's place in the page, not under the bar: from further
+  // down, bring it into view, or the button reads as dead.
+  const foldRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = foldRef.current;
+    if ((showSettings || showJump) && el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+  }, [showSettings, showJump]);
   const [detail, setDetail] = useState<Columnar | null>(null);
   // True while a finer tier (30-min year files / hourly means) is being fetched for the
   // current window — drives a spinner so narrow windows don't read as empty plots while
@@ -1446,21 +1453,31 @@ export default function TimeSeries({
     // How far a reading may sit from the cursor and still be the reading AT the cursor: one step and
     // a half of the tier on screen. Beyond it there is no value, which is what a gap is.
     const reach = (fine: boolean) => (!fine ? 36 * HOUR : winSpan <= DETAIL_30MIN ? 0.75 * HOUR : 1.5 * HOUR);
-    const within = (ts: number[], t: number, fine: boolean) => {
+    // A gap row (a null point that breaks the line) is no reading: its neighbours are looked at instead.
+    const within = (ts: number[], cols: Record<string, (number | null)[]>, t: number, fine: boolean) => {
       const i = nearest(ts, t);
-      return i >= 0 && Math.abs(ts[i] - t) <= reach(fine) ? i : -1;
+      const all = Object.values(cols);
+      const near = [i, i - 1, i + 1]
+        .filter((k) => k >= 0 && k < ts.length && Math.abs(ts[k] - t) <= reach(fine) && all.some((c) => c[k] != null))
+        .sort((a, b) => Math.abs(ts[a] - t) - Math.abs(ts[b] - t));
+      return near[0] ?? -1;
     };
+    const seaAt = (t: number) => within(gxs, gcols, t, !!detail);
+    const airAt = (t: number) => within(windGxs, windGcols, t, !!windDetail);
     interface At {
-      t: number; // the instant shown: the buoy's reading, else the station's, else the cursor
+      t: number; // the cursor
+      stamp: number; // the instant printed: the hour of the reading under the pointer, else the cursor
       sea: number;
       air: number;
     }
+    // The panel under the pointer: its reading gives the hour, and its plot alone speaks for the stack
+    // (the others only follow its crosshair, each a rounding away).
+    let hovered: PanelDef | null = null;
     const at = (t: number): At => {
-      const sea = within(gxs, t, !!detail);
-      const snapped = sea >= 0 ? gxs[sea] : t;
-      // The station's history is hourly, its live tail every 6 minutes.
-      const air = within(windGxs, snapped, !!windDetail);
-      return { t: sea >= 0 ? gxs[sea] : air >= 0 ? windGxs[air] : t, sea, air };
+      const sea = seaAt(t);
+      const air = airAt(t);
+      const own = !hovered || hovered.tide ? null : hovered.realm === 'air' ? windGxs[air] : gxs[sea];
+      return { t, stamp: own ?? t, sea, air };
     };
     // The pinned bar's strip: icon + value, one scrollable line (spec 0017 §5). The bubble under
     // your finger only ever carries ONE panel's value, which is why the bar now carries the set.
@@ -1526,8 +1543,22 @@ export default function TimeSeries({
     };
     const atNow = xmax >= Date.now() / 1000 - edgeTol(winSpan) && winSpan <= DETAIL_30MIN && !!detail;
     const rest: At | null = atNow
-      ? { t: Date.now() / 1000, sea: lastWith(gxs, gcols, CARD_METRICS), air: lastWith(windGxs, windGcols, AIR_CARD_METRICS) }
+      ? { t: Date.now() / 1000, stamp: 0, sea: lastWith(gxs, gcols, CARD_METRICS), air: lastWith(windGxs, windGcols, AIR_CARD_METRICS) }
       : null;
+    // Each panel's value under the crosshair: the same text as its heading, from the same reading.
+    const bubbles: { panel: PanelDef; el: HTMLElement }[] = [];
+    const fillBubbles = (a: At | null) => {
+      for (const { panel, el } of bubbles) {
+        const key = panel.series[0].key;
+        const got = a && slotText(panel, { key, dir: panel.glyph }, a);
+        el.style.opacity = got?.raw == null ? '0' : '1';
+        if (got?.raw == null) continue;
+        // The one place the class WORD is printed beside the number: under the cursor, where the
+        // band it falls in may be hidden by the bubble itself.
+        const word = panel.steepness ? ` · ${m[STEEPNESS_CLASSES[steepnessClassIndex(got.raw)].labelKey]()}` : '';
+        el.textContent = panel.glyph ? `${got.text} · ${got.unit}` : `${got.text} ${got.unit}${word}`;
+      }
+    };
     // Rendered instant, so a synced pointer move writes the headings ONCE and not once per panel.
     let shown: string | null = null;
     const restStamp = () => {
@@ -1541,6 +1572,7 @@ export default function TimeSeries({
       if (shown === '') return;
       shown = '';
       fillSlots(null);
+      fillBubbles(null);
       restStamp();
     };
     resetCardRef.current = () => {
@@ -1553,14 +1585,15 @@ export default function TimeSeries({
         return;
       }
       const a = at(t);
-      const key = `${a.sea}|${a.air}|${Math.round(a.t / 300)}`;
+      const key = `${a.sea}|${a.air}|${Math.round(a.t / 60)}|${a.stamp}`;
       if (key === shown) return;
       shown = key;
       // A daily mean has a day, not an hour.
-      const stamp = detail || windDetail ? fmtDateTime(a.t * 1000, locale, tz, units.clock) : fmtDay(a.t * 1000, locale, tz);
+      const stamp = detail || windDetail ? fmtDateTime(a.stamp * 1000, locale, tz, units.clock) : fmtDay(a.stamp * 1000, locale, tz);
       timeTag.textContent = stamp;
       if (stampEl) stampEl.textContent = stamp;
       fillSlots(a);
+      fillBubbles(a);
       // The bar shows the same instant + the core values; it is only VISIBLE during/after a scrub.
       if (scrubTimeEl) scrubTimeEl.textContent = stamp;
       if (scrubStatsEl) scrubStatsEl.innerHTML = scrubHTML(a);
@@ -1962,50 +1995,25 @@ export default function TimeSeries({
         show: isLast,
         space: 64, // a day label is ~50 px wide; at uPlot's 50 a phone printed "25 Dec26 Dec"
         size: isLast ? 8 + X_AXIS_PX : 8,
-        values: (_u, splits, _ai, _space, incr) => splits.map((sp) => fmtAxisTick(sp * 1000, locale, tz, incr, units.clock)),
+        values: (u, splits, _ai, _space, incr) => splits.map((sp) => (u.valToPos(sp, 'x') > u.over.clientWidth - 22 ? '' : fmtAxisTick(sp * 1000, locale, tz, incr, units.clock))), // the last one would be cut by the edge
       };
 
-      // On-plot cursor value: a small pill riding the crosshair that shows THIS panel's value as you
-      // move along x — the readout "direct sur le plot" (spec 0013 rev). The element is created after
-      // the plot (appended to u.over) and referenced here through the mutable holder.
+      // On-plot cursor value: a small pill riding the crosshair (spec 0013 rev). Created after the
+      // plot, in its cursor layer; `fillBubbles` writes it, the cursor hook only moves it.
       const cursorVal: { el: HTMLElement | null } = { el: null };
-      const bubbleText = (idx: number): string => {
-        if (panel.tide) {
-          const h = tideCurve.h[idx];
-          return h == null ? '' : `${fmtNumber(h, locale, 1)} m`;
-        }
-        const k = panel.series[0].key;
-        const v = pgcols[k]?.[idx];
-        if (v == null) return '';
-        if (panel.glyph) return `${compass(v, locale)} · ${Math.round(v)}°`;
-        // The one place the class WORD is printed beside the number: under the cursor, where the
-        // band it falls in may be hidden by the bubble itself.
-        if (panel.steepness) return `${fmtNumber(v, locale, 1)} % · ${m[STEEPNESS_CLASSES[steepnessClassIndex(v)].labelKey]()}`;
-        const kind = measureKind(k);
-        if (kind) return `${formatKeyValue(k, v, units, locale)} ${measureSuffix(kind, units)}`;
-        const suf = fixedUnit(k, panel.realm === 'air' && !windDetail);
-        return `${fmtNumber(v, locale, 1)}${suf ? ` ${suf}` : ''}`;
-      };
 
       const hooks: uPlot.Hooks.Arrays = {
         // EVERY panel drives the shared readout (spec 0017 §5), by the TIME under its cursor: each
         // source has its own x-grid, so an index from one means nothing in another.
         setCursor: [
           (u) => {
-            const idx = u.cursor.idx;
             const left = u.cursor.left;
-            const el = cursorVal.el;
-            if (el) {
-              const txt = idx == null || left == null || left < 0 ? '' : bubbleText(idx);
-              if (txt) {
-                el.textContent = txt;
-                el.style.left = `${left}px`;
-                el.style.opacity = '1';
-              } else {
-                el.style.opacity = '0';
-              }
+            if (left == null || left < 0) {
+              renderCard(null);
+              return;
             }
-            renderCard(idx == null || left == null || left < 0 ? null : u.posToVal(left, 'x'));
+            if (cursorVal.el) cursorVal.el.style.left = `${left}px`;
+            if (!hovered || hovered === panel) renderCard(u.posToVal(left, 'x'));
           },
         ],
         setScale: [
@@ -2095,6 +2103,9 @@ export default function TimeSeries({
         cursor: {
           sync: { key: SYNC_KEY },
           points: { size: 6 },
+          // The dot sits on the reading the values come from, or nowhere: uPlot's own nearest point has
+          // no limit, and marked the buoy's last reading from three days away.
+          ...(panel.tide ? {} : { dataIdx: (_u: uPlot, _s: number, _i: number, x: number) => (((i) => (i < 0 ? null : i))((air ? airAt : seaAt)(x)) as number) }),
           // Double-click resets to the active preset window (baseScaleRef), not uPlot's
           // default full-data autoscale — same behaviour as the ⟲ Reset control.
           bind: {
@@ -2123,6 +2134,9 @@ export default function TimeSeries({
       bubble.style.cssText = `position:absolute;top:2px;transform:translateX(-50%);pointer-events:none;opacity:0;transition:opacity .08s ease;white-space:nowrap;z-index:6;padding:3px 7px;border-radius:6px;font:600 0.82rem/1 var(--font-mono);background:color-mix(in oklab, var(--surface) 86%, transparent);color:${bColor};border:1px solid color-mix(in oklab, ${bColor} 42%, var(--hairline));`;
       u.over.appendChild(bubble);
       cursorVal.el = bubble;
+      bubbles.push({ panel, el: bubble });
+      // Both: a scrub may start on a resting finger, and a rebuild can happen under a still pointer.
+      for (const ev of ['pointerenter', 'pointermove'] as const) wrap.addEventListener(ev, () => void (hovered = panel));
 
       // A panel whose window is entirely inside a silence band is already explained by the band;
       // a second "no data for this period" overlay on top of the caption is just noise.
@@ -2313,6 +2327,7 @@ export default function TimeSeries({
         </div>
       </div>
 
+      <div ref={foldRef} className="scroll-mt-[4.2rem] lg:scroll-mt-[4rem]" />
       {showSettings && (
         <div className="mb-[0.9rem] rounded-[0.9rem] border border-line bg-surface p-4">
           <div className="flex flex-wrap items-center gap-[0.4rem]" role="group" aria-label={m.chart_smoothing()}>

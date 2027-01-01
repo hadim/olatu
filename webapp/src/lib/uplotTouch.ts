@@ -63,7 +63,9 @@ export function touchZoomPlugin(opts: TouchPluginOptions = {}): uPlot.Plugin {
           // blank it (a negative left reads as "no cursor" downstream).
           const left = Math.max(0, Math.min(rect.width, t.clientX - rect.left));
           const top = Math.max(0, Math.min(rect.height, t.clientY - rect.top));
-          u.setCursor({ left, top }, true);
+          // The third argument publishes to the synced panels. uPlot's types leave it out, and without it
+          // a finger moved the crosshair of one panel only.
+          (u.setCursor as (o: { left: number; top: number }, fire: boolean, publish: boolean) => void)({ left, top }, true, true);
         };
 
         const captureScale = () => {

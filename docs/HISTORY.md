@@ -15,6 +15,8 @@ entry here — keep CLAUDE.md a stable operating manual. Intent & decisions live
   day lines and "now" rule. About a third less height than the single well on a desktop, a quarter on a phone.
 - **Values in the headings**, read at the cursor's *time* (`at(t)`) instead of the buoy's index: over a
   silent buoy the readout used to print the wind of its last reading, three days old.
+- The on-plot bubbles had the same fault, unbounded; they now print the heading's reading. A finger on
+  one chart moves the crosshair of all of them (`setCursor` needs its third argument to publish).
 - **Eleven panels, seven shown**: directions became the arrow row of their quantity, spread its own
   panel. New store `olatu.charts.hidden.v2`; an old non-empty hidden list is carried over.
 - **One bar**, sticky from 768 px, and a settings panel (smoothing, order, shown or hidden) in place of

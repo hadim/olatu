@@ -358,7 +358,8 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
 - **The charts are read at a TIME, never at an index (spec 0026 §3).** Every panel's cursor calls
   `renderCard(time)`, and `at(t)` looks the instant up in each source's own grid within `reach()`
   (45 min · 90 min · 36 h by tier), else "—". Going through the buoy's index printed three-day-old wind
-  over a silent buoy, and a "buoy panels only" guard is the old "hovering isn't synced" report. The
+  over a silent buoy. Headings, on-plot bubbles and uPlot's dots (`dataIdx`) all take that one lookup,
+  never uPlot's own nearest point, which has no limit. A "buoy panels only" guard is the old "hovering isn't synced" report. The
   values live in each panel's **heading** (`slots`), kept at their size when empty so nothing reflows;
   at rest they show only what is true *now* (window at the clock, native tier, source not silent).
 - **Chart cards (spec 0026 §2)** are runs of neighbouring panels of one `groupOf` (sea · tide · air),
