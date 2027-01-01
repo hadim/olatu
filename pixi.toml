@@ -49,14 +49,14 @@ lint = "ruff check --fix ."
 check = { depends-on = ["format", "lint"] }
 
 [dependencies]
-python = ">=3.14,<3.15"
-polars = ">=1.43.0,<2"
-pyarrow = ">=25.0.0,<26"
+python = ">=3.15,<3.16"
+polars = ">=2.2,<3"
+pyarrow = ">=26.0.1,<27"
 # HTTP client for the CANDHIS, api-maree.fr and Météo-France APIs:
 httpx = ">=0.29,<0.30"
 # Publishes the built tiers + raw CSVs to the HF dataset (hadim/olatu) and provides
 # the `hf` CLI (OIDC trusted-publisher uploads in CI). See specs/0004 §6.
-huggingface_hub = ">=1.24.0,<2"
+huggingface_hub = ">=2.9,<3"
 # Pretty, legible CLI for the data pipeline (typer commands + rich output). In
 # [dependencies] (the default feature) so the lean `data` CI env gets them too.
 typer = ">=0.35,<1"
