@@ -477,7 +477,7 @@ export default function App() {
             )}
 
             {phone && route === 'tides' && (
-              tidePending ? <TideSkeleton /> : tideFailed ? <TideUnavailable /> : <TidesPage tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />
+              tidePending ? <><p className="sr-only" role="status">{m.state_loading()}</p><TideSkeleton /></> : tideFailed ? <TideUnavailable /> : <TidesPage tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />
             )}
 
             {(!phone || chartsSeen || route === 'charts') && (
