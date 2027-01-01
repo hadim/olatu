@@ -22,7 +22,7 @@ import { useTheme } from '../lib/theme';
 import { useLocale, type MessageKey } from '@/lib/i18n';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/lib/utils';
-import { compass, dirColor, fmtNumber, fmtDateTime, fmtAxisTick, relativeAgo } from '../lib/format';
+import { compass, dirColor, fmtNumber, fmtDateTime, fmtAxisTick, fmtStamp, relativeAgo } from '../lib/format';
 import { useUnits, measureKind, measureSuffix, keySuffix, formatKeyValue, convertMeasure } from '../lib/units';
 import { loadParquetTier, loadWindParquetTier, type Columnar } from '../lib/parquet';
 import { reconstructCurve, extremaSeries, tideHeightAt, type TideEvent, type Tides } from '../lib/tides';
@@ -1381,8 +1381,17 @@ export default function TimeSeries({
     // readings most often confused, and a heading separates them where colour alone did not.
     const groupHead = (label: string, color: string): string =>
       `<span class="col-span-full mt-[0.2rem] inline-flex items-center gap-1.5 font-mono text-[0.6rem] uppercase tracking-[0.09em]" style="color:${color}"><span class="inline-block h-[0.6rem] w-[3px] rounded-[2px]" style="background:${color}"></span>${label}</span>`;
-    const chipsHTML = (idx: number) => {
-      const rows: string[] = [groupHead(m.cc_realm_sea(), 'var(--accent)')];
+    // `rest` = nobody is hovering: each realm then shows ITS OWN newest reading under its own
+    // hour (spec 0024 §1). Reading both at the buoy's last instant put three-day-old wind on
+    // screen, undated, the day the buoys went silent while the station kept reporting.
+    // With its YEAR once it is not today: at rest over a 2018 window, "31 Dec, 23:30" says nothing.
+    const restStamp = (ms: number) => {
+      const stamp = fmtStamp(ms, Date.now(), locale, tz, units.clock);
+      return stamp.today ? stamp.text : fmtDateTime(ms, locale, tz, units.clock);
+    };
+    const chipsHTML = (idx: number, rest = false) => {
+      const at = (sec: number) => (rest ? ` · ${restStamp(sec * 1000)}` : '');
+      const rows: string[] = [groupHead(m.cc_realm_sea() + at(gxs[idx]), 'var(--accent)')];
       for (const cm of CARD_METRICS) {
         const v = gcols[cm.key]?.[idx];
         if (v != null) rows.push(chip(cm, fmtMetric(cm, v)));
@@ -1393,14 +1402,14 @@ export default function TimeSeries({
       // Air rows (spec 0013 rev): the station's readings at the hovered TIME. Only when a station
       // is paired, so the card gains air values without ever pairing them to the buoy's index.
       if (windStation && windGxs.length) {
-        const wi = windIdxAt(gxs[idx]);
+        const wi = rest ? lastWindIdx : windIdxAt(gxs[idx]);
         if (wi >= 0) {
           const air: string[] = [];
           for (const cm of AIR_CARD_METRICS) {
             const v = windGcols[cm.key]?.[wi];
             if (v != null) air.push(chip(cm, fmtMetric(cm, v)));
           }
-          if (air.length) rows.push(groupHead(m.cc_realm_air(), 'var(--c-wind)'), ...air);
+          if (air.length) rows.push(groupHead(m.cc_realm_air() + at(windGxs[wi]), 'var(--c-wind)'), ...air);
         }
       }
       return rows.join('');
@@ -1429,12 +1438,14 @@ export default function TimeSeries({
       return out.join('<span class="h-3 w-px shrink-0 bg-divider" aria-hidden="true"></span>');
     };
     // Index of the most recent sample that has any data — the card's default content.
-    const lastIdx = (() => {
-      for (let i = gxs.length - 1; i >= 0; i--) {
-        if (CARD_METRICS.some((cm) => gcols[cm.key]?.[i] != null)) return i;
+    const lastWith = (ts: number[], cols: Record<string, (number | null)[]>, metrics: { key: string }[]) => {
+      for (let i = ts.length - 1; i >= 0; i--) {
+        if (metrics.some((cm) => cols[cm.key]?.[i] != null)) return i;
       }
       return -1;
-    })();
+    };
+    const lastIdx = lastWith(gxs, gcols, CARD_METRICS);
+    const lastWindIdx = lastWith(windGxs, windGcols, AIR_CARD_METRICS);
     // Default (no hover): keep the "hover to read" hint in the time slot, but ALWAYS
     // render the latest values so the card is at its full height from the start — no
     // layout jump when you hover (height is width-robust, not a guessed min-height).
@@ -1447,7 +1458,7 @@ export default function TimeSeries({
       if (cardIdx === -1) return;
       cardIdx = -1;
       if (timeEl) timeEl.textContent = hint();
-      if (statsEl) statsEl.innerHTML = lastIdx >= 0 ? chipsHTML(lastIdx) : '';
+      if (statsEl) statsEl.innerHTML = lastIdx >= 0 ? chipsHTML(lastIdx, true) : '';
     };
     resetCardRef.current = () => {
       cardIdx = -2; // force the next reset through (the caller wants the card cleared now)

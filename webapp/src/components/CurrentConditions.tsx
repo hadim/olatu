@@ -357,10 +357,8 @@ function ShoreBridge({ swellDeg, windDeg, locale }: { swellDeg: number | null; w
  *  The pill opens the SCALE, with the current class marked: for this reading the explanation is
  *  "where am I among the five", which a paragraph cannot show. One sentence, the table, one hint,
  *  and a way on to the full note in the Definitions sheet.
- *
- *  `off` = the buoy has stopped reporting: the pill goes hollow and dashed like its zone, a
- *  record of the last reading rather than a reading. */
-function SteepnessReadout({ pct, off, locale }: { pct: number; off: boolean; locale: Locale }) {
+ */
+function SteepnessReadout({ pct, locale }: { pct: number; locale: Locale }) {
   const [open, setOpen] = useState(false);
   const idx = steepnessClassIndex(pct);
   const word = m[STEEPNESS_CLASSES[idx].labelKey]();
@@ -376,7 +374,7 @@ function SteepnessReadout({ pct, off, locale }: { pct: number; off: boolean; loc
           <button
             type="button"
             aria-label={`${m.cc_steepness()} · ${word} · ${m.a11y_what_is_this()}`}
-            className={`${PILL} ${off ? 'border-dashed border-[color-mix(in_oklab,var(--text-3)_40%,var(--hairline))] text-faint' : 'border-line bg-surface-2 text-fg hover:border-accent'}`}
+            className={`${PILL} border-line bg-surface-2 text-fg hover:border-accent`}
           >
             <span className="inline-flex items-center gap-[2px]" aria-hidden="true">
               {STEEPNESS_CLASSES.map((c, i) => (
@@ -435,11 +433,13 @@ const TILE_COL = 'border-l border-line pl-5 max-[720px]:w-full max-[720px]:borde
 // Sea keeps TWO columns to the narrowest phone (spec 0017 §3): one column left a hero value alone
 // on a full-width row with an empty half beside it. The width freed in §2 pays for the second.
 const SEA_TILES = `grid auto-rows-auto grid-cols-4 gap-x-5 gap-y-4 max-[1000px]:grid-cols-2 max-[420px]:gap-x-3 ${TILE_COL}`;
+// A silent buoy's last reading (spec 0024 §2): five tiles in one row, three on a phone, no dial.
+const LAST_TILES = 'grid auto-rows-auto grid-cols-5 gap-x-5 gap-y-3 max-[720px]:grid-cols-3 max-[720px]:gap-x-3 max-[720px]:text-center';
 const AIR_TILES = `grid auto-rows-auto grid-cols-6 gap-x-4 gap-y-4 max-[1000px]:grid-cols-3 max-[560px]:grid-cols-2 max-[420px]:gap-x-3 ${TILE_COL}`;
 
 export default function CurrentConditions({
-  latest, manifest, tides, wind,
-}: { latest: Series; manifest: Manifest; tides: Tides | null; wind: WindData | null }) {
+  latest, manifest, tides, wind, allBuoysSilent,
+}: { latest: Series; manifest: Manifest; tides: Tides | null; wind: WindData | null; allBuoysSilent: boolean }) {
   const { locale } = useLocale();
   const { units } = useUnits();
   const tz = manifest.timezone;
@@ -504,6 +504,19 @@ export default function CurrentConditions({
   const kind = wind ? stationInfo(wind.station)?.kind : undefined;
   const kindLabel = kind ? m[`station_kind_${kind.replaceAll('-', '_')}` as MessageKey]() : '';
 
+  const seaTiles = (
+    <>
+      <Metric label={m.cc_wave_height()} value={num(hs)} at={seaLag(hs)} unit="m" defKey="def_wave_height" accent="var(--accent)" hero={!seaOff} icon={<WaveHeightIcon className={TILE_ICON} style={{ color: 'var(--c-height)' }} />} />
+      <Metric label={m.cc_max_wave()} value={num(hmax)} at={seaLag(hmax)} unit="m" defKey="def_max_wave" icon={<MaxWaveIcon className={TILE_ICON} style={{ color: 'var(--c-max)' }} />} />
+      <Metric label={m.cc_period()} value={num(period)} at={seaLag(period)} unit="s" defKey="def_period" icon={<PeriodIcon className={TILE_ICON} style={{ color: 'var(--c-period)' }} />} />
+      <Metric label={m.cc_sea_temp_short()} title={m.cc_sea_temp()} value={fmtU(seaTemp, 'sea_temperature_c')} at={seaLag(seaTemp)} unit={keySuffix('sea_temperature_c', units) ?? undefined} defKey="def_sea_temp" accent="var(--accent)" icon={<TempIcon className={TILE_ICON} style={{ color: 'var(--accent)' }} />} />
+    </>
+  );
+  // Only the silent layout prints the direction as a tile; a reporting buoy has its dial.
+  const directionTile = (
+    <Metric label={m.cc_direction()} value={dir ? compass(dir.value, locale) : '—'} at={seaLag(dir)} unit={dir ? `${Math.round(dir.value)}°` : undefined} defKey="def_direction" icon={<DirectionIcon className={TILE_ICON} style={{ color: 'var(--c-dir)' }} />} />
+  );
+
   return (
     <section
       aria-label={m.cc_title()}
@@ -518,18 +531,16 @@ export default function CurrentConditions({
           {m.cc_title()}
           <span className="text-muted"> · {manifest.buoy.name}</span>
         </span>
-        {(steepness != null || wind) && (
+        {((steepness != null && !seaOff) || (wind && !seaOff && !airOff)) && (
           // The card's two READINGS, side by side: the swell's own order (Mer only — it stands
           // without a station) and the wind against it. They wrap as a pair under the title.
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 max-[860px]:order-3 max-[860px]:basis-full min-[861px]:justify-end">
-            {steepness != null && <SteepnessReadout pct={steepness} off={seaOff} locale={locale} />}
-            {wind && (
-              // The verdict is the card's one CROSS-realm claim, so a single dormant realm makes it
-              // stale whole: on 2026-09-09 it read "cross-shore" from a live wind and a swell
-              // direction a day old. It wears the same grey as the zone it can no longer speak for.
-              <div className={seaOff || airOff ? ZONE_OFF_BODY : ''}>
-                <ShoreBridge swellDeg={dir?.value ?? null} windDeg={windDir?.value ?? null} locale={locale} />
-              </div>
+            {steepness != null && !seaOff && <SteepnessReadout pct={steepness} locale={locale} />}
+            {wind && !seaOff && !airOff && (
+              // The verdict is the card's one CROSS-realm claim, so it is made only while BOTH
+              // realms report (spec 0024 §1). Greyed out (0015 §8) it was still a sentence, and it
+              // still read "cross-shore" from a live wind and a swell direction three days old.
+              <ShoreBridge swellDeg={dir?.value ?? null} windDeg={windDir?.value ?? null} locale={locale} />
             )}
           </div>
         )}
@@ -541,25 +552,29 @@ export default function CurrentConditions({
           <BuoyMark size={15} className={seaOff ? 'text-faint' : 'text-accent'} />
           {m.cc_buoy()} {manifest.buoy.campaign_id} · {manifest.buoy.network}
         </ZoneHeader>
-        <div className={`${ZONE_GRID} ${seaOff ? ZONE_OFF_BODY : ''}`}>
-          <div className="flex flex-col items-center gap-1.5">
-            <CompassDial deg={dir?.value ?? null} spread={spread?.value ?? null} locale={locale} />
-            <DialCaption label={m.cc_direction()} defKey="def_direction" at={seaLag(dir)} icon={<DirectionIcon className={LABEL_ICON} style={{ color: 'var(--c-dir)' }} />}>
-              {spread && (
-                <span className="inline-flex items-center whitespace-nowrap font-mono text-[0.76rem] text-faint">
-                  {m.cc_spread()} ±{Math.round(spread.value)}°
-                  <InfoPopover title={m.cc_spread()} body={m.def_spread()} />
-                </span>
-              )}
-            </DialCaption>
+        {seaOff ? (
+          // A silent buoy has no current conditions, so it stops taking the room of one (spec 0024
+          // §2): what happened in a sentence, then the last reading as a compact record.
+          <div className="flex flex-col gap-3">
+            <p className="m-0 text-[0.86rem] leading-snug text-muted max-[720px]:text-center">{allBuoysSilent ? m.cc_silent_all() : m.cc_silent_one()}</p>
+            <div className={`${LAST_TILES} ${ZONE_OFF_BODY}`}>{seaTiles}{directionTile}</div>
           </div>
-          <div className={SEA_TILES}>
-            <Metric label={m.cc_wave_height()} value={num(hs)} at={seaLag(hs)} unit="m" defKey="def_wave_height" accent="var(--accent)" hero icon={<WaveHeightIcon className={TILE_ICON} style={{ color: 'var(--c-height)' }} />} />
-            <Metric label={m.cc_max_wave()} value={num(hmax)} at={seaLag(hmax)} unit="m" defKey="def_max_wave" icon={<MaxWaveIcon className={TILE_ICON} style={{ color: 'var(--c-max)' }} />} />
-            <Metric label={m.cc_period()} value={num(period)} at={seaLag(period)} unit="s" defKey="def_period" icon={<PeriodIcon className={TILE_ICON} style={{ color: 'var(--c-period)' }} />} />
-            <Metric label={m.cc_sea_temp_short()} title={m.cc_sea_temp()} value={fmtU(seaTemp, 'sea_temperature_c')} at={seaLag(seaTemp)} unit={keySuffix('sea_temperature_c', units) ?? undefined} defKey="def_sea_temp" accent="var(--accent)" icon={<TempIcon className={TILE_ICON} style={{ color: 'var(--accent)' }} />} />
+        ) : (
+          <div className={ZONE_GRID}>
+            <div className="flex flex-col items-center gap-1.5">
+              <CompassDial deg={dir?.value ?? null} spread={spread?.value ?? null} locale={locale} />
+              <DialCaption label={m.cc_direction()} defKey="def_direction" at={seaLag(dir)} icon={<DirectionIcon className={LABEL_ICON} style={{ color: 'var(--c-dir)' }} />}>
+                {spread && (
+                  <span className="inline-flex items-center whitespace-nowrap font-mono text-[0.76rem] text-faint">
+                    {m.cc_spread()} ±{Math.round(spread.value)}°
+                    <InfoPopover title={m.cc_spread()} body={m.def_spread()} />
+                  </span>
+                )}
+              </DialCaption>
+            </div>
+            <div className={SEA_TILES}>{seaTiles}</div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* ---- AIR (station) zone ---- */}

@@ -9,6 +9,20 @@ entry here — keep CLAUDE.md a stable operating manual. Intent & decisions live
 
 ---
 
+## 2027-01-01 — A silent buoy makes no claims (spec 0024)
+
+Three days into a CANDHIS-wide outage the page named the silence and kept making claims around it.
+
+- **No synthesis without its sources**: the shore verdict needs both realms reporting and the
+  steepness pill needs the buoy. They disappear instead of going grey.
+- **The dormant Sea zone is a compact record**: one sentence, then the last reading as five tiles,
+  no dial. On a phone the live wind comes up by about 200 px.
+- **The readout card dates each realm at rest.** It read both at the buoy's last instant, so it
+  listed three-day-old wind, undated, under a live wind four times stronger.
+- **The switcher dots show each buoy's state** (`lib/buoyActivity.ts`, one manifest per buoy every
+  5 min), and the line above says since when when all three are silent.
+- "On watch" / "En veille" became "Live" / "En direct", and `fmtNumber` no longer prints "-0.0".
+
 ## 2026-11-20 — Wave steepness: how organised the swell is (spec 0023)
 
 The buoy read 3.5–3.9 m at 12 s under a chaotic sea, and the same two numbers could describe a
