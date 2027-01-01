@@ -1,129 +1,59 @@
-// Banner tide strip (spec 0008, + §8.4 / §8.6 revisions). A compact band at the bottom of
-// the current-conditions card, reorganised into two clearly separated groups so nothing
-// reads as ambiguous (spec §8.6):
+// Today's tide, under the two cards (spec 0025 §5): the state in words, the day's curve, and how big
+// the tide is. Marnage in metres leads, because it is the water HERE; the coefficient follows, a
+// national index referenced to Brest (spec 0008 §11). The sun closes the line: it is the other
+// thing that decides when to go.
 //
-//   ── TIDE ──────────────────────────────────  │  ── SUN ──
-//   an integrated tide-CURVE timeline: the raised-cosine between the previous and next
-//   extremum, with a "now" dot riding it. Past is literally to the LEFT (where we came
-//   from), the future to the RIGHT (where we're heading) — the endpoints are labelled with
-//   their kind (▼ low / ▲ high) + time, and the next one also carries the live countdown.
-//   Beside it: the marnage (m) + neap↔spring fill, with the French coefficient as a small
-//   secondary on the same line (spec §11).  The SUN group (sunrise/sunset) sits in its own
-//   titled zone behind a divider — no longer wedged between tide facts.
-//
-// Renders nothing when there's no tide data for the buoy.
+// On a phone the strip is the way into the Tides tab; on a desktop the day-by-day view is the
+// calendar. Renders nothing for a buoy without tide data.
 
-import type { ReactNode } from 'react';
+import { useMemo } from 'react';
 import { useLocale, type MessageKey } from '@/lib/i18n';
 import { useUnits } from '@/lib/units';
 import { m } from '@/paraglide/messages';
 import { fmtCountdown, fmtNumber, fmtTimeOfDay } from '../lib/format';
+import { routeHref } from '../lib/route';
 import { useNow } from '../lib/useNow';
+import { usePhone } from '../lib/usePhone';
 import { sunTimes } from '../lib/sun';
-import { tideMagnitude, tidePhase, raisedCosine, type TideEvent, type TidePhaseLabel, type Tides } from '../lib/tides';
-import { TideIcon } from './icons';
-import InfoPopover from './InfoPopover';
+import { groupTidesByDay, tidePhase, zonedDayIndex, type TidePhaseLabel, type Tides } from '../lib/tides';
+import Term from './Term';
 import TideCalendar from './TideCalendar';
+import TideDayCurve from './TideDayCurve';
 
-const PHASE_KEY: Record<TidePhaseLabel, MessageKey> = {
+export const PHASE_KEY: Record<TidePhaseLabel, MessageKey> = {
   rising: 'tide_rising',
   falling: 'tide_falling',
   'near-high': 'tide_near_high',
   'near-low': 'tide_near_low',
 };
 
-// Tide-curve timeline geometry. The curve is the reconstructed raised-cosine between the
-// previous extremum (left, at its height) and the next (right, at its height); within one
-// half-cycle it eases monotonically, so an up-to-the-right slope = flooding, down = ebbing.
-const CURVE_W = 176;
-const CURVE_H = 46;
-const CPADX = 9; // keep the endpoint/now dots off the edges
-const CPADY = 8;
-const SAMPLES = 40;
-
-function TideCurve({
-  prev,
-  next,
-  progress,
-  hue,
-  ariaLabel,
-}: {
-  prev: TideEvent;
-  next: TideEvent;
-  progress: number;
-  hue: string;
-  ariaLabel: string;
-}) {
-  const lo = Math.min(prev.h, next.h);
-  const dh = Math.abs(next.h - prev.h) || 1;
-  const at = (p: number): [number, number] => {
-    const h = raisedCosine(prev.h, next.h, p);
-    const x = CPADX + p * (CURVE_W - 2 * CPADX);
-    const y = CPADY + (1 - (h - lo) / dh) * (CURVE_H - 2 * CPADY);
-    return [x, y];
-  };
-  let d = '';
-  for (let i = 0; i <= SAMPLES; i++) {
-    const [x, y] = at(i / SAMPLES);
-    d += `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
-  }
-  const [lx, ly] = at(0);
-  const [rx, ry] = at(1);
-  const [nx, ny] = at(progress);
-  const fill = `${d}L${rx.toFixed(1)} ${CURVE_H}L${lx.toFixed(1)} ${CURVE_H}Z`;
+/** "Marnage 2,7 m, coef. 72": both words open their definition. */
+export function TideRange({ range, coef }: { range: number; coef: number | null }) {
+  const { locale } = useLocale();
   return (
-    <svg viewBox={`0 0 ${CURVE_W} ${CURVE_H}`} width={CURVE_W} height={CURVE_H} className="shrink-0" role="img" aria-label={ariaLabel}>
-      {/* fillOpacity, NOT a `${hue}22` string — hue is a `var(--…)` and CSS can't take an
-          appended alpha hex (it silently fell back to a solid black fill). */}
-      <path d={fill} style={{ fill: hue }} fillOpacity={0.12} />
-      <path d={d} fill="none" style={{ stroke: hue }} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-      {/* now → baseline guide, so the moment reads against the timeline */}
-      <line x1={nx} y1={ny} x2={nx} y2={CURVE_H} style={{ stroke: hue }} strokeOpacity={0.28} strokeWidth={1} strokeDasharray="2 2" />
-      {/* previous extremum: hollow + muted ("where we came from") */}
-      <circle cx={lx} cy={ly} r={3} className="fill-surface" style={{ stroke: 'var(--text-3)' }} strokeWidth={1.5} />
-      {/* next extremum: filled hue ("where we're heading") */}
-      <circle cx={rx} cy={ry} r={3.2} style={{ fill: hue }} />
-      {/* now: the live marker riding the curve */}
-      <circle cx={nx} cy={ny} r={5.5} fill="none" style={{ stroke: hue }} strokeOpacity={0.35} strokeWidth={1.5} className="motion-safe:animate-[pulse_2.4s_ease-out_infinite]" />
-      <circle cx={nx} cy={ny} r={3.4} style={{ fill: hue }} className="stroke-surface [stroke-width:1.5]" />
-    </svg>
+    <span className="text-[0.84rem] text-muted">
+      <Term title={m.tide_marnage()} body={m.def_tide()}>{m.tide_marnage()}</Term>{' '}
+      <strong className="font-display font-semibold text-fg">{fmtNumber(range, locale, 1)} m</strong>
+      {coef != null && (
+        <>
+          ,{' '}
+          <Term title={m.tide_coef()} body={m.tide_coef_help()} align="end">{m.tide_coef_short()}</Term>{' '}
+          <strong className="font-display font-semibold text-fg">{coef}</strong>
+        </>
+      )}
+    </span>
   );
 }
 
-/** A full sun disc with rays — the SUN group heading glyph, distinct from the rise/set
- *  glyphs that flank the times (so the label icon isn't a repeat of a value icon). */
-function SunDisc() {
+export function SunLine({ now, lat, lon, tz }: { now: number; lat: number; lon: number; tz: string }) {
+  const { locale } = useLocale();
+  const { units } = useUnits();
+  const sun = sunTimes(now, lat, lon, tz);
+  if (sun.sunrise == null || sun.sunset == null) return null;
+  const time = (ms: number) => <span className="font-mono text-[0.8rem] text-fg">{fmtTimeOfDay(ms, locale, tz, units.clock)}</span>;
   return (
-    <svg viewBox="0 0 16 16" width={13} height={13} className="shrink-0" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinecap="round">
-      <circle cx="8" cy="8" r="3" />
-      {Array.from({ length: 8 }).map((_, i) => {
-        const a = (i * 45 * Math.PI) / 180;
-        const [ri, ro] = [4.8, 7];
-        return <line key={i} x1={8 + ri * Math.cos(a)} y1={8 + ri * Math.sin(a)} x2={8 + ro * Math.cos(a)} y2={8 + ro * Math.sin(a)} />;
-      })}
-    </svg>
-  );
-}
-
-/** A sunrise/sunset glyph: a sun disc over a horizon with an up (rise) or down (set) arrow. */
-function SunGlyph({ up }: { up: boolean }) {
-  return (
-    <svg viewBox="0 0 16 16" width={14} height={14} className="shrink-0" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
-      <line x1="1.5" y1="13" x2="14.5" y2="13" />
-      <path d="M4.5 10a3.5 3.5 0 0 1 7 0" />
-      <line x1="8" y1={up ? 1.5 : 5} x2="8" y2={up ? 5 : 1.5} />
-      {up ? <path d="M6 3.5 8 1.5 10 3.5" /> : <path d="M6 3 8 5 10 3" />}
-    </svg>
-  );
-}
-
-/** Small heading used by both groups: an icon + an uppercase label (+ optional info). */
-function GroupLabel({ icon, label, body }: { icon: ReactNode; label: string; body?: string }) {
-  return (
-    <span className="inline-flex items-center text-[0.72rem] uppercase tracking-[0.07em] text-faint">
-      {icon}
-      {label}
-      {body && <InfoPopover title={label} body={body} />}
+    <span className="text-[0.84rem] text-muted">
+      {m.sun_title()} {time(sun.sunrise)}<span className="sr-only"> {m.sun_sunrise()}</span> → {time(sun.sunset)}<span className="sr-only"> {m.sun_sunset()}</span>
     </span>
   );
 }
@@ -132,110 +62,55 @@ export default function TideStrip({ tides, tz, lat, lon }: { tides: Tides | null
   const { locale } = useLocale();
   const { units } = useUnits();
   const now = useNow(30_000);
-  if (!tides) return null;
-  const phase = tidePhase(tides.events, now);
-  if (!phase) return null;
+  const phone = usePhone();
+  const days = useMemo(() => (tides ? groupTidesByDay(tides.events, tz) : null), [tides, tz]);
+  const phase = tides ? tidePhase(tides.events, now) : null;
+  if (!tides || !phase) return null;
 
-  const mag = tideMagnitude(phase.amplitude, tides.rangeRef);
-  const nextHigh = phase.next.kind === 'high';
-  const prevHigh = phase.previous.kind === 'high';
-  // The curve/dots share the accent so the strip reads as part of the instrument; a spring
-  // tide nudges warm to flag "big tide" without adding a second concept.
-  const hue = mag.label === 'spring' || mag.label === 'large' ? 'var(--warm)' : 'var(--accent)';
-  const sun = sunTimes(now, lat, lon, tz);
+  const state = m[PHASE_KEY[phase.label]]();
+  const nextWord = phase.next.kind === 'high' ? m.tide_high() : m.tide_low();
+  const next = `${nextWord} ${fmtTimeOfDay(phase.next.t, locale, tz, units.clock)}`;
+  const di = zonedDayIndex(now, tz);
+  // The strip draws the whole day, so it gives the day's tide, the same figures as the Tides tab and
+  // the calendar. The half-cycle under way is a little smaller or bigger, and read as a mistake.
+  const day = days?.get(di);
+  const range = day?.marnage ?? phase.amplitude;
+  const coef = day?.coef ?? phase.coef;
 
-  const prevWord = prevHigh ? m.tide_high() : m.tide_low();
-  const nextWord = nextHigh ? m.tide_high() : m.tide_low();
-  const arrow = (high: boolean) => (
-    <span aria-hidden="true" className="text-[0.72em]" style={{ color: high ? 'var(--accent)' : 'var(--text-3)' }}>
-      {high ? '▲' : '▼'}
-    </span>
-  );
-  const curveAria = `${m[PHASE_KEY[phase.label]]()} — ${m.tide_previous()} ${prevWord} ${fmtTimeOfDay(phase.previous.t, locale, tz, units.clock)}, ${m.tide_next()} ${nextWord} ${fmtTimeOfDay(phase.next.t, locale, tz, units.clock)} ${m.tide_in()} ${fmtCountdown(phase.msToNext)}`;
+  if (phone) {
+    return (
+      <section aria-label={m.tide_title()} className="mt-4 flex flex-col gap-2 px-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 className="m-0 font-display text-[1.02rem] font-semibold text-fg">
+            {m.tide_title()} <span className="font-normal text-muted">{state.toLocaleLowerCase(locale)}</span>
+          </h2>
+          <TideRange range={range} coef={coef} />
+        </div>
+        <a href={routeHref('tides')} aria-label={m.nav_tides()} className="block rounded-lg no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <TideDayCurve events={tides.events} di={di} tz={tz} now={now} className="h-[6.4rem]" />
+        </a>
+      </section>
+    );
+  }
 
   return (
-    /* Below 720px every group centres, like the realm zones above it (spec 0017 §3) — the strip
-       sits under a centred dial column, so a left-hugging tide curve read as mis-set. */
-    <div className="mt-5 flex flex-wrap items-stretch gap-x-8 gap-y-5 border-t border-line pt-4 max-[720px]:justify-center">
-      {/* ── TIDE group: phase + curve timeline + range ────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-x-7 gap-y-4 max-[720px]:justify-center">
-        {/* phase word + the integrated prev→now→next curve */}
-        <div className="flex flex-col gap-1.5 max-[720px]:items-center">
-          <span className="flex items-center gap-2">
-            <GroupLabel icon={<TideIcon className="mr-1.5 shrink-0" style={{ color: 'var(--accent)' }} />} label={m.tide_title()} body={m.def_tide()} />
-            <span className="font-display text-[1.05rem] font-medium leading-none text-fg">{m[PHASE_KEY[phase.label]]()}</span>
-            {/* the day-by-day view of the same predictions (spec 0008 §10) */}
-            <TideCalendar tides={tides} tz={tz} now={now} />
-          </span>
-          <div className="flex flex-col gap-1">
-            <TideCurve prev={phase.previous} next={phase.next} progress={phase.progress} hue={hue} ariaLabel={curveAria} />
-            {/* endpoint captions, justified so each hugs its end of the curve */}
-            <div className="flex items-start justify-between font-mono text-[0.76rem]" style={{ width: CURVE_W }}>
-              <span className="inline-flex items-center gap-1 text-faint" title={`${m.tide_previous()} · ${prevWord}`}>
-                {arrow(prevHigh)}
-                {fmtTimeOfDay(phase.previous.t, locale, tz, units.clock)}
-              </span>
-              <span className="flex flex-col items-end leading-tight" title={`${m.tide_next()} · ${nextWord}`}>
-                <span className="inline-flex items-center gap-1 text-fg">
-                  {arrow(nextHigh)}
-                  {fmtTimeOfDay(phase.next.t, locale, tz, units.clock)}
-                </span>
-                <span className="text-[0.7rem] text-accent">{m.tide_in()} {fmtCountdown(phase.msToNext)}</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* marnage + neap↔spring fill — the "how big" readout. The coefficient rides the
-            same line as a small secondary: metres measure the water HERE, the coef is a
-            national Brest-referenced index (spec §11), so it never outranks the marnage. */}
-        <div className="flex flex-col gap-[0.3rem] self-center max-[720px]:items-center">
-          <span className="inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 max-[720px]:justify-center">
-            <span className="text-[0.72rem] uppercase tracking-[0.06em] text-faint">{m.tide_marnage()}</span>
-            <span className="font-display text-[1.05rem] font-medium text-fg [font-feature-settings:'tnum']">
-              {fmtNumber(phase.amplitude, locale, 1)}
-              <span className="text-[0.82rem] text-muted"> m</span>
-            </span>
-            {phase.coef != null && (
-              <span className="inline-flex items-baseline font-mono text-[0.72rem] text-muted">
-                <span className="mr-1.5 text-faint" aria-hidden="true">
-                  ·
-                </span>
-                {m.tide_coef_short()}
-                <span className="ml-1 text-fg [font-feature-settings:'tnum']">{phase.coef}</span>
-                <InfoPopover title={m.tide_coef()} body={m.tide_coef_help()} />
-              </span>
-            )}
-          </span>
-          <div className="flex items-center gap-2">
-            <div className="relative h-[6px] w-[68px] overflow-hidden rounded-full bg-surface-2" role="img" aria-label={m[`tide_mag_${mag.label}` as MessageKey]()}>
-              <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.round(mag.t * 100)}%`, backgroundColor: hue }} />
-            </div>
-            <span className="font-mono text-[0.72rem] text-muted">{m[`tide_mag_${mag.label}` as MessageKey]()}</span>
-          </div>
-        </div>
+    <section
+      aria-label={m.tide_title()}
+      className="mt-3 grid grid-cols-[minmax(9.5rem,auto)_minmax(0,1fr)_auto] items-center gap-x-7 rounded-[1.1rem] border border-[color-mix(in_oklab,var(--c-tide)_26%,var(--hairline))] bg-[color-mix(in_oklab,var(--c-tide)_6%,var(--surface))] px-4 py-3"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 font-display text-[0.86rem] font-semibold text-[color:var(--tide-ink)]">{m.tide_title()}</h2>
+        <span className="font-display text-[1.25rem] font-semibold leading-tight text-fg">{state}</span>
+        <span className="text-[0.84rem] text-muted">
+          {next}, {m.tide_in()} {fmtCountdown(phase.msToNext)}
+        </span>
       </div>
-
-      {/* ── SUN group: its own titled zone, separated by a divider ─────────────── */}
-      {(sun.sunrise != null || sun.sunset != null) && (
-        <div className="ml-auto flex flex-col justify-center gap-1.5 border-l border-line pl-8 max-[720px]:ml-0 max-[720px]:w-full max-[720px]:items-center max-[720px]:border-l-0 max-[720px]:border-t max-[720px]:pl-0 max-[720px]:pt-4">
-          <GroupLabel icon={<span className="mr-1.5 text-warm"><SunDisc /></span>} label={m.sun_title()} />
-          <div className="flex items-center gap-5 text-[0.84rem] text-muted">
-            {sun.sunrise != null && (
-              <span className="inline-flex items-center gap-1.5" title={m.sun_sunrise()}>
-                <span className="text-warm"><SunGlyph up /></span>
-                <span className="font-mono">{fmtTimeOfDay(sun.sunrise, locale, tz, units.clock)}</span>
-              </span>
-            )}
-            {sun.sunset != null && (
-              <span className="inline-flex items-center gap-1.5" title={m.sun_sunset()}>
-                <span className="text-faint"><SunGlyph up={false} /></span>
-                <span className="font-mono">{fmtTimeOfDay(sun.sunset, locale, tz, units.clock)}</span>
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+      <TideDayCurve events={tides.events} di={di} tz={tz} now={now} className="h-[5.6rem]" />
+      <div className="flex flex-col items-start gap-1.5">
+        <TideRange range={range} coef={coef} />
+        <SunLine now={now} lat={lat} lon={lon} tz={tz} />
+        <TideCalendar tides={tides} tz={tz} now={now} />
+      </div>
+    </section>
   );
 }

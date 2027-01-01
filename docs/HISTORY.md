@@ -9,6 +9,20 @@ entry here — keep CLAUDE.md a stable operating manual. Intent & decisions live
 
 ---
 
+## 2027-01-01 — Two cards, one line, three tabs (spec 0025)
+
+The page had everything and put the wind one screen down on a phone.
+
+- **Top line** (`TopBar`): logo, the three buoys north to south with a state dot and a small height,
+  Map, Settings. It replaces the header and the station bar. Language, theme, units and definitions
+  moved into `Settings`; `Glossary` has no trigger any more, `openGlossary()` opens it.
+- **Cards** (`CurrentConditions`): Sea and Land, each a hero, a dial (`Compass`) and a list, arranged
+  by a container query. Every label is its own definition button (`Term`). The verdict is a sentence.
+- **Tide** (`TideStrip`, `TideDayCurve`): the whole local day, across, under the cards.
+- **Phone** (below 768 px, `usePhone`): tabs Now / Charts / Tides (`TabBar`, hash routes), a sticky
+  place line, a two-week tide table (`TidesPage`). uPlot is not built before the Charts tab is opened.
+- **`PlaceSheet`**: buoys, stations, the map on all three buoys, and the buoy's facts.
+
 ## 2027-01-01 — A silent buoy makes no claims (spec 0024)
 
 Three days into a CANDHIS-wide outage the page named the silence and kept making claims around it.

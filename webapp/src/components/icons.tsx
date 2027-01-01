@@ -45,7 +45,14 @@ export const ICON_PATHS = {
   alert: '<path d="M12 4.3 2.7 20.2h18.6L12 4.3z"/><path d="M12 10.1v4.1"/><path d="M12 17.3h.01"/>',
   /** "What is this?" — opens a definition (the chart headings' link into the glossary). */
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6h.01"/>',
-  /** Drag handle — six dots (rendered as round line-caps). */
+  /** Navigation (spec 0025): the charts tab, the settings sliders, the map, the small marks. */
+  chart: '<path d="M4 4v16h16"/><path d="M8 15l3.5-4.5 3 2.5L20 7"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  map: '<path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+  chevronDown: '<path d="M6 9l6 6 6-6"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M19 17H6"/>',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;
@@ -85,6 +92,13 @@ export const HumidityIcon = (p: IconProps) => <Icon {...p} name="humidity" />;
 export const PressureIcon = (p: IconProps) => <Icon {...p} name="pressure" />;
 export const EyeIcon = (p: IconProps) => <Icon {...p} name="eye" />;
 export const CalendarIcon = (p: IconProps) => <Icon {...p} name="calendar" />;
+export const ChartIcon = (p: IconProps) => <Icon {...p} name="chart" />;
+export const SlidersIcon = (p: IconProps) => <Icon {...p} name="sliders" />;
+export const MapIcon = (p: IconProps) => <Icon {...p} name="map" />;
+export const ChevronDown = (p: IconProps) => <Icon {...p} name="chevronDown" className={p.className ?? 'shrink-0'} />;
+export const CheckIcon = (p: IconProps) => <Icon {...p} name="check" />;
+export const CloseIcon = (p: IconProps) => <Icon {...p} name="close" />;
+export const BookIcon = (p: IconProps) => <Icon {...p} name="book" />;
 export const AlertIcon = (p: IconProps) => <Icon {...p} name="alert" />;
 
 /** Raw `<svg>` markup for DOM/innerHTML contexts (the uPlot panel titles + hover card). */

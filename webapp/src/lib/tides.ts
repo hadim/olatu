@@ -270,6 +270,20 @@ export function zonedDayIndex(ms: number, tz: string, fmt: Intl.DateTimeFormat =
   return Math.round(Date.UTC(pick('year'), pick('month') - 1, pick('day')) / 86_400_000);
 }
 
+/** The instant (epoch ms) local day `di` starts in `tz`. Found from the zone itself rather than an
+ *  offset table, so a DST day starts at the right midnight (and is 23 or 25 hours long). */
+export function zonedDayStart(di: number, tz: string): number {
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const offset = (ms: number) => {
+    const parts = fmt.formatToParts(new Date(ms));
+    const pick = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    return Date.UTC(pick('year'), pick('month') - 1, pick('day'), pick('hour'), pick('minute')) - ms;
+  };
+  const utcMidnight = di * 86_400_000;
+  // The offset read at UTC midnight can be the other side of a change: read it again where it lands.
+  return utcMidnight - offset(utcMidnight - offset(utcMidnight));
+}
+
 /** Bucket the extrema into calendar days of `tz`, each with its own marnage. */
 export function groupTidesByDay(events: TideEvent[], tz: string): Map<number, TideDay> {
   const fmt = zonedDayFormatter(tz);

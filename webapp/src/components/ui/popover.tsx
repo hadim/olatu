@@ -15,6 +15,7 @@ export const PopoverContent = React.forwardRef<
       ref={ref}
       align={align}
       sideOffset={sideOffset}
+      collisionPadding={10}
       className={cn(
         'z-50 w-72 max-w-[78vw] rounded-lg border border-divider bg-surface p-3.5 text-fg shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)] outline-none',
         'data-[state=open]:animate-[fade-in_0.16s_ease] motion-reduce:animate-none',

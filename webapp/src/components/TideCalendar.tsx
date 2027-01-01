@@ -19,6 +19,7 @@ import { useLocale, type MessageKey } from '@/lib/i18n';
 import { useUnits } from '@/lib/units';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { DAY_MS, monthCells, monthKey, monthLabel, monthOf, weekdayNarrow } from '../lib/calendar';
 import { fmtCountdown, fmtNumber, fmtTimeOfDay } from '../lib/format';
@@ -32,7 +33,7 @@ const magHue = (label: TideMagLabel) => (label === 'spring' || label === 'large'
 const CHEVRON =
   'inline-flex h-[1.6rem] w-[1.6rem] cursor-pointer items-center justify-center rounded-[0.4rem] border border-line bg-transparent text-[1.05rem] leading-none text-fg hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default disabled:opacity-30';
 
-export default function TideCalendar({ tides, tz, now }: { tides: Tides; tz: string; now: number }) {
+export default function TideCalendar({ tides, tz, now, onPick }: { tides: Tides; tz: string; now: number; /** Also told which day was picked (the Tides tab draws it). */ onPick?: (di: number) => void }) {
   const { locale } = useLocale();
   const { units } = useUnits();
   const [open, setOpen] = useState(false);
@@ -101,14 +102,10 @@ export default function TideCalendar({ tides, tz, now }: { tides: Tides; tz: str
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={m.tide_calendar()}
-          title={m.tide_calendar()}
-          className="inline-flex h-[1.45rem] w-[1.45rem] shrink-0 cursor-pointer items-center justify-center rounded-[0.4rem] border border-line bg-transparent text-faint transition-colors hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:border-accent data-[state=open]:text-accent"
-        >
-          <CalendarIcon size={13} />
-        </button>
+        <Button variant="outline" size="sm" className="gap-2 max-md:h-11 max-md:px-3.5">
+          <CalendarIcon size={15} />
+          {m.tides_calendar()}
+        </Button>
       </PopoverTrigger>
 
       <PopoverContent align="start" role="dialog" aria-label={m.tide_calendar()} className="max-h-[80vh] w-auto max-w-[92vw] overflow-y-auto p-3.5">
@@ -158,7 +155,10 @@ export default function TideCalendar({ tides, tz, now }: { tides: Tides; tz: str
                     `${mag ? ` · ${m.tide_marnage()} ${fmtNumber(day!.marnage!, locale, 1)} m` : ''}` +
                     `${day?.coef != null ? ` · ${m.tide_coef()} ${day.coef}` : ''}`
                   }
-                  onClick={() => setSel(c.di)}
+                  onClick={() => {
+                    setSel(c.di);
+                    onPick?.(c.di);
+                  }}
                   className={cn(
                     'relative inline-flex h-[2.15rem] w-[2rem] flex-col items-center justify-start rounded-[0.35rem] border-0 bg-transparent pt-[0.28rem] font-mono text-[0.76rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                     day
