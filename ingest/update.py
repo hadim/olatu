@@ -53,6 +53,7 @@ from typing import Annotated
 
 import httpx
 import typer
+from huggingface_hub.utils import httpx as hf_httpx
 
 from . import build as build_mod
 from . import candhis_api as api_mod
@@ -106,7 +107,9 @@ def _hf_aborted(resp: httpx.Response) -> bool:
 # on the very first call with `ConnectError: Connection reset by peer`, before any buoy was
 # touched. httpx.TransportError covers Connect/Read/Write/Pool errors + protocol resets;
 # OSError catches the same faults when they surface from huggingface_hub's own stack.
-_TRANSIENT = (httpx.TransportError, OSError)
+# huggingface_hub 2 runs on `httpx2`, whose exceptions are unrelated to httpx's: without its
+# own TransportError here, a refused connection would read as our bug, not as HF's outage.
+_TRANSIENT = (httpx.TransportError, hf_httpx.TransportError, OSError)
 
 # Upper bound on any single network step. HF stalling mid-read used to hang the run
 # forever (see ui.watchdog); 10 min is ~20x a healthy full-archive pull. 0 disables.
