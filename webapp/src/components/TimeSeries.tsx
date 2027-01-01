@@ -22,13 +22,13 @@ import { useTheme } from '../lib/theme';
 import { useLocale, type MessageKey } from '@/lib/i18n';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/lib/utils';
-import { compass, dirColor, fmtNumber, fmtDateTime, fmtAxisTick, fmtStamp, relativeAgo } from '../lib/format';
-import { useUnits, measureKind, measureSuffix, keySuffix, formatKeyValue, convertMeasure } from '../lib/units';
+import { compass, dirColor, fmtDay, fmtDayMonth, fmtNumber, fmtDateTime, fmtAxisTick, fmtTimeOfDay, relativeAgo } from '../lib/format';
+import { useUnits, measureKind, measureSuffix, formatKeyValue, convertMeasure } from '../lib/units';
 import { loadParquetTier, loadWindParquetTier, type Columnar } from '../lib/parquet';
 import { reconstructCurve, extremaSeries, tideHeightAt, type TideEvent, type Tides } from '../lib/tides';
 import { STEEPNESS_KEY, STEEPNESS_BOUNDS, STEEPNESS_CLASSES, steepnessClassIndex, withSteepness } from '../lib/steepness';
 import { openGlossary } from '../lib/glossary';
-import { iconSvg, type IconName } from './icons';
+import { CalendarIcon, iconSvg, SlidersIcon, type IconName } from './icons';
 import { touchZoomPlugin } from '../lib/uplotTouch';
 import { useNow } from '../lib/useNow';
 import HeatRibbon from './HeatRibbon';
@@ -59,11 +59,13 @@ const edgeTol = (span: number) => Math.min(Math.max(5 * 60, span * 0.02), DAY);
 
 const CHIP_BASE =
   'inline-flex shrink-0 items-center justify-center font-mono text-[0.78rem] rounded-[0.5rem] border px-[0.7rem] py-[0.32rem] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-35 disabled:cursor-default disabled:pointer-events-none max-md:min-h-11';
-// The chip row's two shapes (spec 0017 §4): ONE horizontally-scrollable line on a phone — twelve
-// 44px chips wrapped to three rows and pushed the charts a third of a screen down — wrapping from
-// md up, exactly as before. The scrollbar is hidden; the partially-cut last chip is the affordance.
-const CHIP_ROW =
-  'flex gap-[0.4rem] overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:overflow-visible md:pb-0';
+// The ranges: one segmented control (spec 0026 §4), and ONE horizontally-scrollable line where it
+// does not fit: twelve 44px chips wrapped to three rows pushed the charts a third of a screen down
+// (spec 0017 §4). The scrollbar is hidden; the partially-cut last one is the affordance.
+const SEGMENTS =
+  'flex max-w-full overflow-x-auto rounded-[0.6rem] border border-line bg-surface p-[0.15rem] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+const SEGMENT =
+  'shrink-0 cursor-pointer whitespace-nowrap rounded-[0.45rem] border-0 bg-transparent px-[0.52rem] py-[0.3rem] text-[0.82rem] font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent max-md:min-h-11 max-md:px-[0.8rem]';
 const chipCls = (active: boolean) =>
   cn(CHIP_BASE, active ? 'border-accent bg-accent text-bg' : 'border-line bg-surface text-muted hover:border-accent hover:text-fg');
 
@@ -134,7 +136,7 @@ function drawArrowGlyphs(u: uPlot, xs: number[], dir: (number | null)[], dpr: nu
  *  in, the mixed-cadence year tier loaded). Because the coarse history always precedes the fine
  *  live tail chronologically, a causal EWMA stays coarse through all of the history and only
  *  sharpens in the tail, so neither regime is ever shattered — now or as the live feed grows.
- *  Returns the gap-aware x + per-key columns the charts and hover card read from. Shared by the
+ *  Returns the gap-aware x + per-key columns the charts and headings read from. Shared by the
  *  buoy and wind-station sources (each has its own x-grid). */
 const GAP_FACTOR = 4; // a delta > 4× the local cadence is a real outage → break the line
 const GAP_EWMA_ALPHA = 0.15; // cadence tracker responsiveness (~adapts over a handful of samples)
@@ -166,9 +168,8 @@ function gapAware(src: Columnar): { gxs: number[]; gcols: Record<string, (number
 
 /** "This realm has stopped reporting": a hatched band from its last reading to the right edge
  *  (spec 0021 §3.3). Painted in `drawClear`, so the grid and the series land on top of it — it is
- *  ground, not ink. The texture carries the meaning on every affected panel; the caption is
- *  printed on ONE panel per realm (the topmost that can hold it), and only when it fits. */
-function drawSilenceBand(u: uPlot, from: number, labels: string[], dpr: number, color: string, ink: string) {
+ *  ground, not ink. The texture carries the meaning on every affected panel. */
+function drawSilenceBand(u: uPlot, from: number, dpr: number, color: string) {
   const { left, top, width, height } = u.bbox;
   const x0 = Math.max(left, u.valToPos(from, 'x', true));
   const x1 = left + width;
@@ -192,7 +193,15 @@ function drawSilenceBand(u: uPlot, from: number, labels: string[], dpr: number, 
   }
   ctx.stroke();
   ctx.restore();
-  if (!labels.length) return;
+}
+
+/** The band's caption, on ONE panel per realm (the topmost that can hold it), and only when it
+ *  fits. Painted in `draw`, on a plate: as ground, a grid line could strike it through. */
+function drawSilenceCaption(u: uPlot, from: number, labels: string[], dpr: number, ink: string, plate: string) {
+  const { left, top, width, height } = u.bbox;
+  const x0 = Math.max(left, u.valToPos(from, 'x', true));
+  const x1 = left + width;
+  const ctx = u.ctx;
   ctx.save();
   ctx.font = `${11 * dpr}px IBM Plex Mono, monospace`;
   // Longest wording that fits, in order — on a phone the band is ~220 px, which holds the age
@@ -200,6 +209,9 @@ function drawSilenceBand(u: uPlot, from: number, labels: string[], dpr: number, 
   // narrow even for the short form just stays textured.
   const fits = labels.find((t) => ctx.measureText(t).width + 18 * dpr <= x1 - x0);
   if (fits) {
+    const w = ctx.measureText(fits).width + 14 * dpr;
+    ctx.fillStyle = plate;
+    ctx.fillRect((x0 + x1 - w) / 2, top + height / 2 - 10 * dpr, w, 20 * dpr);
     ctx.fillStyle = ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -381,47 +393,64 @@ function dayBoundaries(xmin: number, xmax: number, tz: string): number[] {
 // Beyond this span, per-day separators are visual noise, so they're skipped.
 const DAY_SEP_MAX = 45 * DAY;
 
+/** The card a panel sits in: what the page calls Sea and Land, plus the tide, which is a prediction
+ *  and neither of them (spec 0026 §2). */
+type Group = 'sea' | 'tide' | 'air';
+
+/** One value of a panel's heading: read at the cursor, or the latest at rest (spec 0026 §3). */
+interface HeadValue {
+  key: string;
+  labelKey?: MessageKey; // left out when the title already says it
+  dir?: boolean;
+}
+
 interface PanelDef {
   /** Stable id for order/hidden persistence (spec 0013). */
   id: string;
   /** Data realm: `sea` reads the buoy source, `air` reads the paired wind station. */
   realm: 'sea' | 'air';
   titleKey: MessageKey;
+  /** The definition behind the title, one tap away. */
+  defKey?: MessageKey;
+  values?: HeadValue[];
   series: { key: string; colorVar: string; width?: number; fill?: boolean; dash?: number[] }[];
   glyph?: boolean; // direction: single centred arrow row, no linear y-axis
   tide?: boolean; // marée: an external reconstructed curve + PM/BM markers (spec 0008)
   zeroBased?: boolean; // y-axis anchored at 0 (spread magnitude)
   steepness?: boolean; // cambrure: fixed 0–3 % scale + the reading-scale bands (spec 0023)
-  /** Glossary entry this panel's "i" opens — for a reading that needs its note one tap away. */
-  infoAnchor?: string;
-  glued?: boolean; // no top gap — sits flush under the panel above (a child of the panel above)
+  glued?: boolean; // no heading: the arrow row of the panel above, which it follows everywhere
   emptyKey?: MessageKey;
 }
 
-// Sea realm (buoy). `spread` is glued under `swelldir` — it's a child of that panel, so the two
-// move + hide together (the reorder/hide units are the non-glued panels; spec 0013).
+const groupOf = (p: PanelDef): Group => (p.tide ? 'tide' : p.realm);
+
+// Sea realm (buoy). A direction is the arrow row of the quantity it belongs to, so the eleven units
+// are eleven questions: how high, how long and from where, how steep...
 const SEA_PANELS: PanelDef[] = [
   {
     id: 'height',
     realm: 'sea',
-    titleKey: 'cc_wave_height',
+    titleKey: 'ts_waves',
+    defKey: 'def_wave_height',
+    values: [
+      { key: 'significant_wave_height_m', labelKey: 'cc_wave_short' },
+      { key: 'max_wave_height_m', labelKey: 'cc_max_short' },
+    ],
     series: [
       { key: 'significant_wave_height_m', colorVar: '--c-height', width: 2, fill: true },
       { key: 'max_wave_height_m', colorVar: '--c-max', width: 1 },
     ],
   },
-  { id: 'period', realm: 'sea', titleKey: 'cc_period', series: [{ key: 'significant_period_s', colorVar: '--c-period', width: 2 }] },
   {
-    // Steepness (cambrure, spec 0023): height ÷ deep-water wavelength, DERIVED in the browser from
-    // the two panels above it (`withSteepness`) — so it sits right under them. Drawn in neutral
-    // ink, not a ninth hue: it is a reading OF the measurements, not another measurement, and the
-    // palette has no hue left that stays apart from both its neighbours and the Air amber.
-    id: 'steepness',
+    id: 'period',
     realm: 'sea',
-    titleKey: 'cc_steepness',
-    series: [{ key: STEEPNESS_KEY, colorVar: '--c-steep', width: 2 }],
-    steepness: true,
-    infoAnchor: 'steepness',
+    titleKey: 'ts_swell',
+    defKey: 'def_period',
+    values: [
+      { key: 'significant_period_s', labelKey: 'cc_period_short' },
+      { key: 'peak_direction_deg', labelKey: 'cc_comes_from', dir: true },
+    ],
+    series: [{ key: 'significant_period_s', colorVar: '--c-period', width: 2 }],
   },
   {
     // Direction: a single row of colour+rotation arrows (see drawArrowGlyphs) — no y-axis.
@@ -430,15 +459,37 @@ const SEA_PANELS: PanelDef[] = [
     titleKey: 'cc_direction',
     series: [{ key: 'peak_direction_deg', colorVar: '--c-dir' }],
     glyph: true,
+    glued: true,
   },
   {
-    // Étalement (spread): its own honest 0-based line, glued flush under the arrow row.
+    // Steepness (cambrure, spec 0023): height ÷ deep-water wavelength, DERIVED in the browser from
+    // the two panels above it (`withSteepness`) — so it sits right under them. Drawn in neutral
+    // ink, not a ninth hue: it is a reading OF the measurements, not another measurement, and the
+    // palette has no hue left that stays apart from both its neighbours and the Air amber.
+    id: 'steepness',
+    realm: 'sea',
+    titleKey: 'cc_steepness',
+    values: [{ key: STEEPNESS_KEY }],
+    series: [{ key: STEEPNESS_KEY, colorVar: '--c-steep', width: 2 }],
+    steepness: true,
+  },
+  {
+    id: 'seatemp',
+    realm: 'sea',
+    titleKey: 'cc_sea_temp',
+    defKey: 'def_sea_temp',
+    values: [{ key: 'sea_temperature_c' }],
+    series: [{ key: 'sea_temperature_c', colorVar: '--c-temp', width: 2, fill: true }],
+    emptyKey: 'chart_temp_unavailable',
+  },
+  {
     id: 'spread',
     realm: 'sea',
     titleKey: 'cc_spread',
+    defKey: 'def_spread',
+    values: [{ key: 'peak_directional_spread_deg' }],
     series: [{ key: 'peak_directional_spread_deg', colorVar: '--c-dir', width: 1.5 }],
     zeroBased: true,
-    glued: true,
   },
   {
     // Tide (marée): the reconstructed WATER LEVEL (m) over time with ▲ high / ▼ low markers
@@ -448,16 +499,11 @@ const SEA_PANELS: PanelDef[] = [
     id: 'tide',
     realm: 'sea',
     titleKey: 'tide_level',
+    defKey: 'def_tide',
+    values: [{ key: 'tide' }],
     series: [{ key: 'tide', colorVar: '--c-tide', width: 2, fill: true }],
     tide: true,
     emptyKey: 'tide_chart_empty',
-  },
-  {
-    id: 'seatemp',
-    realm: 'sea',
-    titleKey: 'cc_sea_temp',
-    series: [{ key: 'sea_temperature_c', colorVar: '--c-temp', width: 2, fill: true }],
-    emptyKey: 'chart_temp_unavailable',
   },
 ];
 
@@ -467,41 +513,57 @@ const AIR_PANELS: PanelDef[] = [
     id: 'wind',
     realm: 'air',
     titleKey: 'cc_wind',
+    defKey: 'def_wind',
+    values: [
+      { key: 'wind_speed_ms', labelKey: 'ts_mean' },
+      { key: 'wind_gust_ms', labelKey: 'cc_gust' },
+      { key: 'wind_direction_deg', labelKey: 'cc_comes_from', dir: true },
+    ],
     series: [
       { key: 'wind_speed_ms', colorVar: '--c-wind', width: 2, fill: true },
       { key: 'wind_gust_ms', colorVar: '--c-wind', width: 1, dash: [4, 4] },
     ],
     emptyKey: 'cc_wind_unavailable',
   },
-  { id: 'winddir', realm: 'air', titleKey: 'cc_wind_dir', series: [{ key: 'wind_direction_deg', colorVar: '--c-wind' }], glyph: true, emptyKey: 'cc_wind_unavailable' },
-  { id: 'airtemp', realm: 'air', titleKey: 'cc_air_temp', series: [{ key: 'air_temperature_c', colorVar: '--c-airtemp', width: 2, fill: true }], emptyKey: 'cc_wind_unavailable' },
-  { id: 'rain', realm: 'air', titleKey: 'cc_rain', series: [{ key: 'precipitation_mm', colorVar: '--c-period', width: 1.5, fill: true }], zeroBased: true, emptyKey: 'cc_wind_unavailable' },
+  { id: 'winddir', realm: 'air', titleKey: 'cc_wind_dir', series: [{ key: 'wind_direction_deg', colorVar: '--c-wind' }], glyph: true, glued: true },
+  { id: 'airtemp', realm: 'air', titleKey: 'cc_air_temp', defKey: 'def_air_temp', values: [{ key: 'air_temperature_c' }], series: [{ key: 'air_temperature_c', colorVar: '--c-airtemp', width: 2, fill: true }], emptyKey: 'cc_wind_unavailable' },
+  { id: 'rain', realm: 'air', titleKey: 'cc_rain', defKey: 'def_rain', values: [{ key: 'precipitation_mm' }], series: [{ key: 'precipitation_mm', colorVar: '--c-period', width: 1.5, fill: true }], zeroBased: true, emptyKey: 'cc_wind_unavailable' },
   // Humidity + pressure are NULLABLE (some stations drop them, per spec 0012): their own empty
   // message ("not measured at this station") is honester than the generic wind-unavailable band.
-  { id: 'humidity', realm: 'air', titleKey: 'cc_humidity', series: [{ key: 'humidity_pct', colorVar: '--c-tide', width: 1.5 }], emptyKey: 'cc_hp_unavailable' },
-  { id: 'pressure', realm: 'air', titleKey: 'cc_pressure', series: [{ key: 'pressure_msl_hpa', colorVar: '--c-dir', width: 1.5 }], emptyKey: 'cc_hp_unavailable' },
+  { id: 'humidity', realm: 'air', titleKey: 'cc_humidity', defKey: 'def_humidity', values: [{ key: 'humidity_pct' }], series: [{ key: 'humidity_pct', colorVar: '--c-tide', width: 1.5 }], emptyKey: 'cc_hp_unavailable' },
+  { id: 'pressure', realm: 'air', titleKey: 'cc_pressure', defKey: 'def_pressure', values: [{ key: 'pressure_msl_hpa' }], series: [{ key: 'pressure_msl_hpa', colorVar: '--c-dir', width: 1.5 }], emptyKey: 'cc_hp_unavailable' },
 ];
 
 // Panel height by kind, shorter on a phone (spec 0017 §4): the stack is ~1700px on a 390px screen,
 // and 124px per panel buys nothing there that 100px doesn't. Recomputed on resize, not just on
 // build, so a rotation re-derives it.
 const NARROW_PX = 560;
-function panelHeight(panel: PanelDef, hostWidth: number): number {
+/** The time axis, printed once per card, under its last panel. */
+const X_AXIS_PX = 30;
+function panelHeight(panel: PanelDef, hostWidth: number, axis: boolean): number {
   const narrow = hostWidth > 0 && hostWidth < NARROW_PX;
-  if (panel.glyph) return narrow ? 46 : 56; // single arrow row
-  if (panel.glued) return narrow ? 58 : 70; // the short line glued under it (spread)
-  return narrow ? 100 : 124;
+  return (panel.glyph ? 34 : narrow ? 100 : 124) + (axis ? X_AXIS_PX : 0);
 }
 
 const ALL_PANELS: PanelDef[] = [...SEA_PANELS, ...AIR_PANELS];
 const WIND_DETAIL_COLUMNS = ['wind_speed_ms', 'wind_gust_ms', 'wind_direction_deg', 'air_temperature_c', 'precipitation_mm', 'humidity_pct', 'pressure_msl_hpa'];
-const REALM_COLOR: Record<'sea' | 'air', string> = { sea: 'var(--accent)', air: 'var(--c-wind)' };
+// A card's colour as ground and border, and as ink on its filled tag.
+const GROUP_COLOR: Record<Group, string> = { sea: 'var(--accent)', tide: 'var(--c-tide)', air: 'var(--c-wind)' };
+const GROUP_INK: Record<Group, string> = { sea: 'var(--accent-ink)', tide: 'var(--tide-ink)', air: 'var(--c-wind)' };
+const GROUP_KEY: Record<Group, MessageKey> = { sea: 'cc_realm_sea', tide: 'tide_title', air: 'cc_realm_air' };
 
 // Panel order + hidden set are remembered across sessions (spec 0013). Both are JSON arrays of
 // unit ids; unknown/new ids are tolerated (a future panel just appends). The reorder/hide UNIT is
 // a non-glued panel — a glued child (spread) always travels with its parent.
 const CHARTS_ORDER_STORE = 'olatu.charts.order';
-const CHARTS_HIDDEN_STORE = 'olatu.charts.hidden';
+// `.v2` since spec 0026: the first store was written on every load, so an empty list there cannot be
+// told from "never chosen", and the directions have left the list of units.
+const CHARTS_HIDDEN_STORE = 'olatu.charts.hidden.v2';
+const CHARTS_HIDDEN_V1 = 'olatu.charts.hidden';
+/** Hidden until asked for: the readings a surfer checks last. Seven of eleven is a page one reads. */
+const DEFAULT_HIDDEN = ['spread', 'rain', 'humidity', 'pressure'];
+/** The default order up to spec 0025, which every visit stored: it was nobody's choice. */
+const ORDER_V1 = 'height,period,steepness,swelldir,tide,seatemp,wind,winddir,airtemp,rain,humidity,pressure';
 function storedIds(key: string): string[] {
   try {
     const v = JSON.parse(localStorage.getItem(key) || '[]') as unknown;
@@ -516,6 +578,21 @@ function persistIds(key: string, ids: string[]): void {
   } catch {
     /* storage unavailable — the change still applies for this session */
   }
+}
+
+function initialOrder(): string[] {
+  const stored = storedIds(CHARTS_ORDER_STORE);
+  return reconcileOrder(stored.join() === ORDER_V1 ? [] : stored, ALL_PANELS);
+}
+function initialHidden(): string[] {
+  try {
+    if (localStorage.getItem(CHARTS_HIDDEN_STORE) != null) return storedIds(CHARTS_HIDDEN_STORE);
+  } catch {
+    return DEFAULT_HIDDEN;
+  }
+  const v1 = storedIds(CHARTS_HIDDEN_V1);
+  // Someone who hid panels made a choice: it stands. The spread used to go with the swell direction.
+  return v1.length ? v1.flatMap((id) => (id === 'swelldir' ? ['spread'] : id === 'winddir' ? [] : [id])) : DEFAULT_HIDDEN;
 }
 
 /** Reconcile a stored unit order with the units the app defines. Stored ids keep their place. A
@@ -554,19 +631,19 @@ const TS_CTL =
   'inline-flex h-6 w-6 items-center justify-center rounded-md border border-transparent text-faint transition-colors hover:border-line hover:bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 // `days` may be fractional for the sub-day presets (2h/6h/12h — spec 0013 rev). null = All.
-const PRESETS: { key: string; days: number | null }[] = [
-  { key: '2H', days: 2 / 24 },
-  { key: '6H', days: 6 / 24 },
-  { key: '12H', days: 12 / 24 },
-  { key: '1D', days: 1 },
-  { key: '2D', days: 2 },
-  { key: '5D', days: 5 },
-  { key: '10D', days: 10 },
-  { key: '1M', days: 30 },
-  { key: '6M', days: 182 },
-  { key: '1Y', days: 365 },
-  { key: '5Y', days: 365 * 5 },
-  { key: 'All', days: null },
+const PRESETS: { key: string; labelKey: MessageKey; days: number | null }[] = [
+  { key: '2H', labelKey: 'range_2h', days: 2 / 24 },
+  { key: '6H', labelKey: 'range_6h', days: 6 / 24 },
+  { key: '12H', labelKey: 'range_12h', days: 12 / 24 },
+  { key: '1D', labelKey: 'range_1d', days: 1 },
+  { key: '2D', labelKey: 'range_2d', days: 2 },
+  { key: '5D', labelKey: 'range_5d', days: 5 },
+  { key: '10D', labelKey: 'range_10d', days: 10 },
+  { key: '1M', labelKey: 'range_1m', days: 30 },
+  { key: '6M', labelKey: 'range_6m', days: 182 },
+  { key: '1Y', labelKey: 'range_1y', days: 365 },
+  { key: '5Y', labelKey: 'range_5y', days: 365 * 5 },
+  { key: 'All', labelKey: 'range_all', days: null },
 ];
 
 // The chosen range preset is remembered across sessions (spec 0006 UX polish). Default
@@ -630,28 +707,23 @@ function movingAvg(arr: (number | null)[], radius: number): (number | null)[] {
   return out;
 }
 
-// `cardKey` is the label the READOUT prints: the short form for the temperatures and the
-// directions, the pairs most often confused across realms and the ones least able to afford a long
-// label there ("Direction du vent" ran into "SO · 220°" on a phone).
-const CARD_METRICS: { key: string; labelKey: MessageKey; cardKey?: MessageKey; unit?: string; digits?: number; dir?: boolean; pm?: boolean; icon: IconName; colorVar: string }[] = [
+// The buoy's measurements: the rows of the accessible table, and what the pinned scrub bar picks from.
+const CARD_METRICS: { key: string; labelKey: MessageKey; unit?: string; digits?: number; dir?: boolean; pm?: boolean; icon: IconName; colorVar: string }[] = [
   { key: 'significant_wave_height_m', labelKey: 'cc_wave_height', unit: 'm', digits: 1, icon: 'waveHeight', colorVar: '--c-height' },
   { key: 'max_wave_height_m', labelKey: 'cc_max_wave', unit: 'm', digits: 1, icon: 'maxWave', colorVar: '--c-max' },
   { key: 'significant_period_s', labelKey: 'cc_period', unit: 's', digits: 1, icon: 'period', colorVar: '--c-period' },
-  // Numbers only here, like every other row: the class word rides the on-plot bubble + the bands.
   { key: STEEPNESS_KEY, labelKey: 'cc_steepness', unit: '%', digits: 1, icon: 'steepness', colorVar: '--c-steep' },
-  { key: 'peak_direction_deg', labelKey: 'cc_direction', cardKey: 'cc_direction_short', dir: true, icon: 'direction', colorVar: '--c-dir' },
+  { key: 'peak_direction_deg', labelKey: 'cc_direction', dir: true, icon: 'direction', colorVar: '--c-dir' },
   { key: 'peak_directional_spread_deg', labelKey: 'cc_spread', unit: '°', digits: 0, pm: true, icon: 'spread', colorVar: '--c-dir' },
-  { key: 'sea_temperature_c', labelKey: 'cc_sea_temp', cardKey: 'cc_sea_temp_short', unit: '°C', digits: 1, icon: 'temp', colorVar: '--c-temp' },
+  { key: 'sea_temperature_c', labelKey: 'cc_sea_temp', unit: '°C', digits: 1, icon: 'temp', colorVar: '--c-temp' },
 ];
 
-// The paired station's readout chips (Air realm) — surfaced beside the sea chips in the hover card
-// so "which temperature / direction is which" reads at a glance (spec 0013 rev). Kept to the core
-// four; the panels + on-plot bubbles carry rain / humidity / pressure.
-const AIR_CARD_METRICS: { key: string; labelKey: MessageKey; cardKey?: MessageKey; dir?: boolean; icon: IconName; colorVar: string }[] = [
+// The paired station's, same use. Kept to the core four.
+const AIR_CARD_METRICS: { key: string; labelKey: MessageKey; dir?: boolean; icon: IconName; colorVar: string }[] = [
   { key: 'wind_speed_ms', labelKey: 'cc_wind', icon: 'wind', colorVar: '--c-wind' },
   { key: 'wind_gust_ms', labelKey: 'cc_gust', icon: 'wind', colorVar: '--c-wind' },
-  { key: 'wind_direction_deg', labelKey: 'cc_wind_dir', cardKey: 'cc_wind_dir_short', dir: true, icon: 'wind', colorVar: '--c-dir' },
-  { key: 'air_temperature_c', labelKey: 'cc_air_temp', cardKey: 'cc_air_temp_short', icon: 'temp', colorVar: '--c-airtemp' },
+  { key: 'wind_direction_deg', labelKey: 'cc_wind_dir', dir: true, icon: 'wind', colorVar: '--c-dir' },
+  { key: 'air_temperature_c', labelKey: 'cc_air_temp', icon: 'temp', colorVar: '--c-airtemp' },
 ];
 // The compact strip in the pinned touch bar (spec 0017 §5): icon + value only, no labels — the
 // icons + realm colours already disambiguate, and the bar must stay two lines on a phone.
@@ -659,8 +731,8 @@ const SCRUB_SEA_KEYS = ['significant_wave_height_m', 'significant_period_s', 'pe
 const SCRUB_AIR_KEYS = ['wind_speed_ms', 'wind_direction_deg', 'air_temperature_c'];
 
 // Fixed display unit for the non-convertible keys (the convertible speed/temp/pressure keys get
-// their unit from keySuffix + the settings, spec 0014). Powers the per-panel heading unit tag +
-// the hover chips / cursor bubble.
+// their unit from `measureSuffix` + the settings, spec 0014). Powers the headings and the
+// cursor bubble.
 const FIXED_UNIT: Record<string, string> = {
   significant_wave_height_m: 'm',
   max_wave_height_m: 'm',
@@ -681,24 +753,6 @@ function fixedUnit(key: string, dailyTier: boolean): string {
   if (key === 'precipitation_mm' && dailyTier) return RAIN_DAILY_UNIT;
   return FIXED_UNIT[key] ?? '';
 }
-
-// Panel title → icon (the wave-height panel carries both Hs and Hmax, so its title
-// uses the wave-height glyph). Tinted with the panel's primary series colour.
-const PANEL_ICON: Partial<Record<MessageKey, IconName>> = {
-  cc_wave_height: 'waveHeight',
-  cc_period: 'period',
-  cc_steepness: 'steepness',
-  cc_direction: 'direction',
-  cc_spread: 'spread',
-  cc_sea_temp: 'temp',
-  tide_level: 'tide',
-  cc_wind: 'wind',
-  cc_wind_dir: 'wind',
-  cc_air_temp: 'temp',
-  cc_rain: 'rain',
-  cc_humidity: 'humidity',
-  cc_pressure: 'pressure',
-};
 
 const DETAIL_COLUMNS = [
   'significant_wave_height_m',
@@ -759,8 +813,9 @@ export default function TimeSeries({
   const { locale } = useLocale();
   const { units } = useUnits();
   const hostRef = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  // The pinned touch readout (spec 0016 §2). On a phone the hover card sits ~1700px above the
+  // The instant the headings are read at (spec 0026 §3), written by the render effect.
+  const stampRef = useRef<HTMLSpanElement>(null);
+  // The pinned touch readout (spec 0016 §2). On a phone a heading is a screen away from the
   // lower panels and, when it is on screen at all, right under your hand — so a touch scrub gets
   // its own compact bar fixed to the top of the VIEWPORT. Desktop never sees it.
   const scrubRef = useRef<HTMLDivElement>(null);
@@ -820,9 +875,7 @@ export default function TimeSeries({
   const [range, setRange] = useState<{ min: number; max: number }>(() => presetRange(mode.slice(2), T0, TN));
   const [navYear, setNavYear] = useState<number | null>(null);
   const [showJump, setShowJump] = useState(false);
-  // Phone-only disclosure for smoothing + jump-to-date (spec 0017 §4). Ignored from md up, where
-  // that group is inline — so this never hides a control from a desktop user.
-  const [showOpts, setShowOpts] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
   const [detail, setDetail] = useState<Columnar | null>(null);
   // True while a finer tier (30-min year files / hourly means) is being fetched for the
   // current window — drives a spinner so narrow windows don't read as empty plots while
@@ -843,8 +896,8 @@ export default function TimeSeries({
   // Panel order + hidden set (persisted). `order` is the FULL reconciled unit list of BOTH realms
   // (see reconcileOrder), so the drag/hide handlers can splice it directly and it never has to be
   // re-derived when the station resolves.
-  const [order, setOrder] = useState<string[]>(() => reconcileOrder(storedIds(CHARTS_ORDER_STORE), ALL_PANELS));
-  const [hidden, setHidden] = useState<string[]>(() => storedIds(CHARTS_HIDDEN_STORE));
+  const [order, setOrder] = useState<string[]>(initialOrder);
+  const [hidden, setHidden] = useState<string[]>(initialHidden);
   // A reorder rebuilds the whole stack, so the focused drag band is destroyed: remember which unit
   // to re-focus afterwards, else keyboard reordering loses focus after a single arrow press.
   const focusBandRef = useRef<string | null>(null);
@@ -865,8 +918,8 @@ export default function TimeSeries({
     });
 
   // The flat, ordered, visible panel list the render effect iterates: each visible unit followed
-  // by its glued children (spread under swelldir). Hidden units are collected for the chip tray.
-  const { visibleFlat, hiddenUnits } = useMemo(() => {
+  // by its glued children (a direction under its quantity).
+  const visibleFlat = useMemo(() => {
     const gluedAfter = new Map<string, PanelDef[]>();
     let lastUnit: string | null = null;
     for (const p of allPanels) {
@@ -875,19 +928,20 @@ export default function TimeSeries({
     }
     const hiddenSet = new Set(hidden);
     const flat: PanelDef[] = [];
-    const hiddenU: string[] = [];
     for (const id of order) {
       const p = panelById.get(id);
       if (!p || p.glued) continue;
-      if (hiddenSet.has(id)) {
-        hiddenU.push(id);
-        continue;
-      }
+      if (hiddenSet.has(id)) continue;
       flat.push(p);
       for (const g of gluedAfter.get(id) ?? []) flat.push(g);
     }
-    return { visibleFlat: flat, hiddenUnits: hiddenU };
+    return flat;
   }, [allPanels, order, hidden, panelById]);
+  // Every unit there is, in the reader's order: the list of the settings panel.
+  const unitList = order.flatMap((id) => {
+    const p = panelById.get(id);
+    return p && !p.glued ? [p] : [];
+  });
 
   const years = useMemo(() => {
     const a: number[] = [];
@@ -1006,6 +1060,13 @@ export default function TimeSeries({
     const half = ((range.max - range.min) * factor) / 2;
     apply(c - half, c + half, 'custom', true);
   };
+  // Back to the present, in the range the reader lives in.
+  const goNow = () => {
+    const key = storedPreset();
+    const next = presetRange(key, T0, TN);
+    setNavYear(null);
+    apply(next.min, next.max, `p:${key}`);
+  };
   const atStart = range.min <= T0 + 1;
   // Same slack as the follow gate above — with a strict test the ' > ' button would light up
   // between two clock-driven slides even though the window IS at the edge.
@@ -1017,12 +1078,7 @@ export default function TimeSeries({
   const windowEmpty = dataTN > 0 && range.min > dataTN;
   // Square at every width: with only `min-h-11` from CHIP_BASE these were 44px tall and 28px wide
   // on touch — a tall sliver rather than a target (spec 0017 §6).
-  const navBtn = 'grid h-7 w-7 place-items-center px-0 leading-none disabled:opacity-40 disabled:pointer-events-none max-md:h-11 max-md:w-11';
-
-  const dirLocale = (deg: number) => {
-    const tok = ['N', 'E', 'S', 'W'][Math.round(deg / 90) % 4];
-    return locale === 'en' ? tok : tok === 'W' ? 'O' : tok;
-  };
+  const navBtn = 'grid h-8 w-8 place-items-center px-0 leading-none disabled:opacity-40 disabled:pointer-events-none max-md:h-11 max-md:w-10';
 
   const monthLabels = useMemo(
     () => Array.from({ length: 12 }, (_, mo) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2001, mo, 1)))),
@@ -1192,64 +1248,84 @@ export default function TimeSeries({
     const prevScroll = window.scrollY;
     host.innerHTML = '';
 
-    // The plots' width is the host's CONTENT width. `clientWidth` includes the padding, so passing
-    // it straight to uPlot built every panel ~2·--ts-pad too wide: the surplus hung off the right,
-    // clipped by each wrapper's `overflow-hidden`, quietly eating the last of the x-axis.
+    // The plots' width is a card's CONTENT width, the same in every card. Forgetting the padding built
+    // every panel ~2·--ts-pad too wide: the surplus hung off the right, clipped by each wrapper's
+    // `overflow-hidden`, quietly eating the last of the x-axis.
     const plotWidth = () => {
       const cs = getComputedStyle(host);
-      return Math.max(120, host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+      const pad = parseFloat(cs.getPropertyValue('--ts-pad')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return Math.max(120, host.clientWidth - 2 * pad - 2); // 2 = the card's own borders
     };
 
-    // Day separators live on ONE overlay spanning the whole stack (behind the panels, via
-    // z-order) so a day break reads as a single continuous line through every plot and the
-    // gaps between them — a per-canvas line would break at each heading/margin. Inset to
-    // match the host padding so overlay-x lines up with each canvas's valToPos.
-    const dayOverlay = document.createElement('div');
-    // Inset by the host's own padding — which is `--ts-pad` (spec 0017 §2), NOT a hard-coded 1rem:
-    // it narrows on a phone, and this overlay, the drop line and the .ts-band gutter must track it.
-    dayOverlay.className = 'pointer-events-none absolute left-[var(--ts-pad)] right-[var(--ts-pad)] top-3 bottom-[var(--ts-pad)] z-0';
-    dayOverlay.setAttribute('aria-hidden', 'true');
-    host.appendChild(dayOverlay);
-    // The "now" rule (spec 0021 §3.3): ONE line across the whole stack, in its own host-wide layer
-    // for the same reason the day separators have one — a per-canvas line breaks at every heading
-    // and every gap between panels. Unlike them it is NOT span-guarded: it draws at every zoom,
-    // which is what gives the trailing space a meaning instead of leaving it a blank. It sits
-    // above the canvases (z-1) because it is a reference mark, not background.
-    const nowWrap = document.createElement('div');
-    nowWrap.className = 'pointer-events-none absolute left-[var(--ts-pad)] right-[var(--ts-pad)] top-3 bottom-[var(--ts-pad)] z-[1]';
-    nowWrap.setAttribute('aria-hidden', 'true');
-    host.appendChild(nowWrap);
+    // Day separators and the "now" rule (spec 0021 §3.3) live on two layers per CARD, so each reads as
+    // a single continuous line through all of a card's panels: a per-canvas line would break at every
+    // heading. The day lines sit behind the panels, the "now" rule above them, because it is a
+    // reference mark and not background. It is not span-guarded: it draws at every zoom, which is
+    // what gives the trailing space a meaning. Both are inset by the card's own padding, `--ts-pad`
+    // (spec 0017 §2), so their x lines up with each canvas's valToPos.
+    const layers: { day: HTMLElement; now: HTMLElement }[] = [];
+    const LAYER = 'pointer-events-none absolute left-[var(--ts-pad)] right-[var(--ts-pad)] top-[0.7rem] bottom-[calc(0.4rem+28px)]'; // 28px: clear of the axis labels
+    const makeCard = (group: Group): HTMLElement => {
+      const card = document.createElement('section');
+      card.className = 'ts-card';
+      card.style.setProperty('--realm', GROUP_COLOR[group]);
+      const title = m[GROUP_KEY[group]]();
+      card.setAttribute('aria-label', title);
+      const tag = document.createElement('span');
+      tag.className = 'relative z-10 inline-flex items-center rounded-[0.45rem] px-2.5 py-[0.2rem] font-display text-[0.86rem] font-bold leading-tight text-[color:var(--on-realm)]';
+      tag.style.background = GROUP_INK[group];
+      tag.textContent = title;
+      const day = document.createElement('div');
+      const now = document.createElement('div');
+      day.className = `${LAYER} z-0`;
+      now.className = `${LAYER} z-[1]`;
+      for (const el of [day, now]) el.setAttribute('aria-hidden', 'true');
+      layers.push({ day, now });
+      card.append(day, now, tag);
+      host.appendChild(card);
+      return card;
+    };
     const dpr = window.devicePixelRatio || 1;
     const renderNowLine = () => {
-      nowWrap.replaceChildren();
+      for (const l of layers) l.now.replaceChildren();
       const u0 = plots[0];
       if (!u0) return;
       const t = Date.now() / 1000;
       const mn = u0.scales.x.min;
       const mx = u0.scales.x.max;
       if (mn == null || mx == null || t < mn || t > mx) return;
-      const line = document.createElement('div');
-      line.style.cssText = `position:absolute;top:0;bottom:0;left:${u0.valToPos(t, 'x', true) / dpr}px;border-left:1px solid color-mix(in oklab, var(--text-2) 62%, transparent);`;
-      // The caption goes to the LEFT of the rule: the only room on its right is the 4 % scale pad.
-      const tag = document.createElement('span');
-      tag.textContent = m.ts_now();
-      tag.style.cssText =
-        'position:absolute;top:-1px;right:6px;white-space:nowrap;font:500 0.6rem/1 var(--font-mono);letter-spacing:0.06em;text-transform:uppercase;color:var(--text-3);';
-      line.appendChild(tag);
-      nowWrap.appendChild(line);
+      const x = u0.valToPos(t, 'x', true) / dpr;
+      layers.forEach((l, i) => {
+        const line = document.createElement('div');
+        line.style.cssText = `position:absolute;top:0;bottom:0;left:${x}px;border-left:1px solid color-mix(in oklab, var(--text-2) 62%, transparent);`;
+        if (i === 0) {
+          // The caption goes to the LEFT of the rule: the only room on its right is the 4 % scale pad.
+          const tag = document.createElement('span');
+          tag.textContent = m.nav_now();
+          tag.style.cssText = 'position:absolute;top:0;right:7px;white-space:nowrap;font:500 0.76rem/1 var(--font-body);color:var(--text-2);';
+          line.appendChild(tag);
+        }
+        l.now.appendChild(line);
+      });
     };
-    nowLineRef.current = renderNowLine;
+    nowLineRef.current = () => {
+      renderNowLine();
+      restStamp(); // "Now, 18:04" is a clock too
+    };
     const renderDayOverlay = (u0: uPlot) => {
-      dayOverlay.replaceChildren();
+      for (const l of layers) l.day.replaceChildren();
       const mn = u0.scales.x.min;
       const mx = u0.scales.x.max;
       if (mn == null || mx == null || mx - mn > DAY_SEP_MAX) return;
       for (const b of dayBoundaries(mn, mx, tz)) {
         // canvasPixels=true → position from the canvas left (incl. the y-axis gutter),
         // matching the overlay's left edge; /dpr converts device px back to CSS px.
-        const line = document.createElement('div');
-        line.style.cssText = `position:absolute;top:0;bottom:0;left:${u0.valToPos(b, 'x', true) / dpr}px;border-left:1px dashed var(--divider);`;
-        dayOverlay.appendChild(line);
+        const x = u0.valToPos(b, 'x', true) / dpr;
+        for (const l of layers) {
+          const line = document.createElement('div');
+          line.style.cssText = `position:absolute;top:0;bottom:0;left:${x}px;border-left:1px dashed var(--divider);`;
+          l.day.appendChild(line);
+        }
       }
     };
 
@@ -1274,7 +1350,7 @@ export default function TimeSeries({
     const tideNarrow = xmax - xmin <= 21 * DAY;
     const tideCurve = tideEvents.length
       ? tideNarrow
-        ? reconstructCurve(tideEvents, xmin, xmax, 600)
+        ? reconstructCurve(tideEvents, xmin - xpad, xmax + xpad, 600)
         : extremaSeries(tideEvents, xmin, xmax)
       : { t: [] as number[], h: [] as (number | null)[] };
     const tideColor = cssVar('--c-tide');
@@ -1297,7 +1373,7 @@ export default function TimeSeries({
     const bandColor = cssVar('--warning');
     const bandInk = cssVar('--warning-ink');
     const steepInk = cssVar('--c-steep');
-    const steepPlate = cssVar('--surface-2'); // the chart host's own ground
+    const steepPlate = cssVar('--surface'); // the card's ground
     const steepShort = STEEPNESS_CLASSES.map((c) => m[c.shortKey]());
     const steepFull = STEEPNESS_CLASSES.map((c) => m[c.labelKey]());
     const endsOnly = (names: string[]) => names.map((t, i) => (i === 0 || i === names.length - 1 ? t : ''));
@@ -1310,7 +1386,7 @@ export default function TimeSeries({
 
     // Insert null break-points across real outages so the line never bridges a gap
     // (daily.parquet omits empty days). gxs/gcols are the gap-aware arrays the charts AND the
-    // hover card read from — uPlot's cursor idx indexes into these. The wind station is a
+    // headings read from — uPlot's cursor idx indexes into these. The wind station is a
     // SEPARATE source on its own x-grid (spec 0013), so it gets its own gap-aware arrays; Air
     // panels read those while sharing the same x-scale + crosshair sync as the buoy panels.
     const { gxs, gcols } = gapAware(src);
@@ -1324,11 +1400,10 @@ export default function TimeSeries({
     const gridColor = cssVar('--hairline');
     const DPR = window.devicePixelRatio || 1; // uPlot draws in device px; glyphs match
     const plots: uPlot[] = [];
-    const plotPanels: PanelDef[] = [];
+    const plotPanels: { panel: PanelDef; axis: boolean }[] = [];
     let syncing = false;
 
-    const timeEl = cardRef.current?.querySelector<HTMLElement>('.hover-time') ?? null;
-    const statsEl = cardRef.current?.querySelector<HTMLElement>('.hover-stats') ?? null;
+    const stampEl = stampRef.current;
     const scrubBar = scrubRef.current;
     const scrubTimeEl = scrubBar?.querySelector<HTMLElement>('.scrub-time') ?? null;
     const scrubStatsEl = scrubBar?.querySelector<HTMLElement>('.scrub-stats') ?? null;
@@ -1352,148 +1427,144 @@ export default function TimeSeries({
       if (kind) return `${formatKeyValue(cm.key, v, units, locale)} ${measureSuffix(kind, units)}`;
       return `${cm.pm ? '±' : ''}${fmtNumber(v, locale, cm.digits ?? 1)}${cm.unit ? ` ${cm.unit}` : ''}`;
     };
-    // The station rides its own x-grid, so the buoy-indexed hover card looks up its nearest sample
-    // by TIME (windGxs is sorted ascending). Returns -1 when there is no wind series.
-    const windIdxAt = (t: number): number => {
-      if (windGxs.length === 0) return -1;
+    // Everything is read at a TIME, never at one source's index: the buoy, the station and the tide
+    // each have their own grid. Reading the station at the buoy's index put three-day-old wind under
+    // the cursor whenever the buoys were silent, because "the nearest buoy reading" was that old.
+    const nearest = (ts: number[], t: number): number => {
+      if (!ts.length) return -1;
       let lo = 0;
-      let hi = windGxs.length - 1;
+      let hi = ts.length - 1;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
-        if (windGxs[mid] < t) lo = mid + 1;
+        if (ts[mid] < t) lo = mid + 1;
         else hi = mid;
       }
-      if (lo > 0 && Math.abs(windGxs[lo - 1] - t) < Math.abs(windGxs[lo] - t)) lo -= 1;
+      if (lo > 0 && Math.abs(ts[lo - 1] - t) < Math.abs(ts[lo] - t)) lo -= 1;
       return lo;
     };
-    // One reading = one ROW, not a phrase (spec 0017 §5): `icon · LABEL` left, value RIGHT-aligned
-    // on a hairline. In the 2/3-column grid every value therefore lands on the same right edge of
-    // its column, and a label that wraps can no longer shove its own value out of line with its
-    // neighbours' — which is what made the old inline chips unscannable.
-    const chip = (cm: { labelKey: MessageKey; cardKey?: MessageKey; icon: IconName; colorVar: string }, valueHtml: string): string => {
-      const icon = iconSvg(cm.icon, { className: 'shrink-0', color: `var(${cm.colorVar})` });
-      // The label WRAPS rather than truncating: an ellipsed "Hauteur des vag…" beside a "Vague max"
-      // is exactly the "which value is which" problem this row layout exists to solve. Wrapping
-      // costs a line and nothing else — `items-baseline` keeps the value on the label's FIRST
-      // baseline, so the right-hand column stays aligned however many lines the label takes.
-      return `<span class="grid grid-cols-[1fr_auto] items-baseline gap-x-2 border-b border-line/50 pb-[0.15rem]"><span class="inline-flex min-w-0 items-center gap-[0.35rem] text-[0.64rem] uppercase leading-[1.2] tracking-[0.04em] text-faint">${icon}<span>${m[cm.cardKey ?? cm.labelKey]()}</span></span><span class="whitespace-nowrap font-mono text-[0.92rem] text-fg">${valueHtml}</span></span>`;
+    const winSpan = xmax - xmin;
+    // How far a reading may sit from the cursor and still be the reading AT the cursor: one step and
+    // a half of the tier on screen. Beyond it there is no value, which is what a gap is.
+    const reach = (fine: boolean) => (!fine ? 36 * HOUR : winSpan <= DETAIL_30MIN ? 0.75 * HOUR : 1.5 * HOUR);
+    const within = (ts: number[], t: number, fine: boolean) => {
+      const i = nearest(ts, t);
+      return i >= 0 && Math.abs(ts[i] - t) <= reach(fine) ? i : -1;
     };
-    // Realm sub-heading spanning the grid: the two temperatures and the two directions are the
-    // readings most often confused, and a heading separates them where colour alone did not.
-    const groupHead = (label: string, color: string): string =>
-      `<span class="col-span-full mt-[0.2rem] inline-flex items-center gap-1.5 font-mono text-[0.6rem] uppercase tracking-[0.09em]" style="color:${color}"><span class="inline-block h-[0.6rem] w-[3px] rounded-[2px]" style="background:${color}"></span>${label}</span>`;
-    // `rest` = nobody is hovering: each realm then shows ITS OWN newest reading under its own
-    // hour (spec 0024 §1). Reading both at the buoy's last instant put three-day-old wind on
-    // screen, undated, the day the buoys went silent while the station kept reporting.
-    // With its YEAR once it is not today: at rest over a 2018 window, "31 Dec, 23:30" says nothing.
-    const restStamp = (ms: number) => {
-      const stamp = fmtStamp(ms, Date.now(), locale, tz, units.clock);
-      return stamp.today ? stamp.text : fmtDateTime(ms, locale, tz, units.clock);
-    };
-    const chipsHTML = (idx: number, rest = false) => {
-      const at = (sec: number) => (rest ? ` · ${restStamp(sec * 1000)}` : '');
-      const rows: string[] = [groupHead(m.cc_realm_sea() + at(gxs[idx]), 'var(--accent)')];
-      for (const cm of CARD_METRICS) {
-        const v = gcols[cm.key]?.[idx];
-        if (v != null) rows.push(chip(cm, fmtMetric(cm, v)));
-      }
-      // Reconstructed water level at the hovered time (from the extrema, not in gcols).
-      const th = tides ? tideHeightAt(tides.events, gxs[idx]) : null;
-      if (th != null) rows.push(chip({ labelKey: 'tide_level', icon: 'tide', colorVar: '--c-tide' }, `${fmtNumber(th, locale, 1)} m`));
-      // Air rows (spec 0013 rev): the station's readings at the hovered TIME. Only when a station
-      // is paired, so the card gains air values without ever pairing them to the buoy's index.
-      if (windStation && windGxs.length) {
-        const wi = rest ? lastWindIdx : windIdxAt(gxs[idx]);
-        if (wi >= 0) {
-          const air: string[] = [];
-          for (const cm of AIR_CARD_METRICS) {
-            const v = windGcols[cm.key]?.[wi];
-            if (v != null) air.push(chip(cm, fmtMetric(cm, v)));
-          }
-          if (air.length) rows.push(groupHead(m.cc_realm_air() + at(windGxs[wi]), 'var(--c-wind)'), ...air);
-        }
-      }
-      return rows.join('');
+    interface At {
+      t: number; // the instant shown: the buoy's reading, else the station's, else the cursor
+      sea: number;
+      air: number;
+    }
+    const at = (t: number): At => {
+      const sea = within(gxs, t, !!detail);
+      const snapped = sea >= 0 ? gxs[sea] : t;
+      // The station's history is hourly, its live tail every 6 minutes.
+      const air = within(windGxs, snapped, !!windDetail);
+      return { t: sea >= 0 ? gxs[sea] : air >= 0 ? windGxs[air] : t, sea, air };
     };
     // The pinned bar's strip: icon + value, one scrollable line (spec 0017 §5). The bubble under
     // your finger only ever carries ONE panel's value, which is why the bar now carries the set.
-    const scrubHTML = (idx: number) => {
+    const scrubHTML = (a: At) => {
       const out: string[] = [];
       const cell = (cm: { icon: IconName; colorVar: string }, valueHtml: string) =>
         `<span class="inline-flex shrink-0 items-center gap-[0.3rem]">${iconSvg(cm.icon, { className: 'shrink-0', color: `var(${cm.colorVar})` })}<span class="font-mono text-[0.82rem] text-fg">${valueHtml}</span></span>`;
       for (const cm of CARD_METRICS) {
         if (!SCRUB_SEA_KEYS.includes(cm.key)) continue;
-        const v = gcols[cm.key]?.[idx];
+        const v = gcols[cm.key]?.[a.sea];
         if (v != null) out.push(cell(cm, fmtMetric(cm, v)));
       }
-      if (windStation && windGxs.length) {
-        const wi = windIdxAt(gxs[idx]);
-        if (wi >= 0) {
-          for (const cm of AIR_CARD_METRICS) {
-            if (!SCRUB_AIR_KEYS.includes(cm.key)) continue;
-            const v = windGcols[cm.key]?.[wi];
-            if (v != null) out.push(cell(cm, fmtMetric(cm, v)));
-          }
-        }
+      for (const cm of AIR_CARD_METRICS) {
+        if (!SCRUB_AIR_KEYS.includes(cm.key)) continue;
+        const v = windGcols[cm.key]?.[a.air];
+        if (v != null) out.push(cell(cm, fmtMetric(cm, v)));
       }
       return out.join('<span class="h-3 w-px shrink-0 bg-divider" aria-hidden="true"></span>');
     };
-    // Index of the most recent sample that has any data — the card's default content.
-    const lastWith = (ts: number[], cols: Record<string, (number | null)[]>, metrics: { key: string }[]) => {
-      for (let i = ts.length - 1; i >= 0; i--) {
-        if (metrics.some((cm) => cols[cm.key]?.[i] != null)) return i;
+    // The instant, beside the pointer: the same one the headings report, written with them.
+    const timeTag = document.createElement('div');
+    timeTag.setAttribute('aria-hidden', 'true');
+    timeTag.style.cssText =
+      'position:absolute;z-index:50;pointer-events:none;opacity:0;transition:opacity .08s ease;white-space:nowrap;transform:translate(-50%,0);padding:2px 7px;border-radius:6px;font:500 0.74rem/1.25 var(--font-mono);color:var(--text-2);background:color-mix(in oklab, var(--surface) 92%, transparent);border:1px solid var(--hairline);';
+
+    // The headings (spec 0026 §3). Each value has its own slot, kept at its width when it empties, so
+    // moving along a chart never reflows a heading.
+    const slots: { v: HeadValue; panel: PanelDef; word: HTMLElement | null; el: HTMLElement }[] = [];
+    const slotText = (panel: PanelDef, v: HeadValue, a: At): { text: string; unit: string; raw: number | null } => {
+      const raw = panel.tide
+        ? tideEvents.length ? tideHeightAt(tideEvents, a.t) : null
+        : ((panel.realm === 'air' ? windGcols[v.key]?.[a.air] : gcols[v.key]?.[a.sea]) ?? null);
+      if (raw == null) return { text: '—', unit: '', raw };
+      if (v.dir) return { text: compass(raw, locale), unit: `${Math.round(raw)}°`, raw };
+      const kind = measureKind(v.key);
+      if (kind) return { text: formatKeyValue(v.key, raw, units, locale), unit: measureSuffix(kind, units), raw };
+      const whole = v.key === 'humidity_pct' || v.key === 'peak_directional_spread_deg';
+      const sign = v.key === 'peak_directional_spread_deg' ? '±' : '';
+      return { text: `${sign}${fmtNumber(raw, locale, whole ? 0 : 1)}`, unit: fixedUnit(v.key, panel.realm === 'air' && !windDetail), raw };
+    };
+    const fillSlots = (a: At | null) => {
+      for (const sl of slots) {
+        const silent = a == null && (sl.panel.tide ? false : silentAtOf(sl.panel.realm) != null);
+        const from = a ?? rest;
+        const show = from != null && !silent;
+        sl.el.parentElement!.style.visibility = show ? '' : 'hidden';
+        if (!show) continue;
+        const { text, unit, raw } = slotText(sl.panel, sl.v, from);
+        sl.el.textContent = text;
+        (sl.el.nextElementSibling as HTMLElement).textContent = unit;
+        if (sl.v.dir) sl.el.style.setProperty('--hue', raw == null ? 'transparent' : dirColor(raw));
+        // "Vient du SO", but "Vient de l'OSO".
+        if (sl.v.dir && sl.word) sl.word.textContent = locale === 'fr' && /^[EO]/.test(text) ? m.cc_comes_from_vowel().trim() : m.cc_comes_from();
+        if (sl.v.dir && sl.word) sl.word.style.marginRight = sl.word.textContent?.endsWith('’') ? '-0.25rem' : '';
       }
+    };
+    // At rest the headings say what it is now: each source's newest reading, when the window reaches
+    // now and the curve is made of readings (an hourly or daily mean is not "now"). Otherwise nothing
+    // stands there until the cursor picks an instant. A silent source says nothing (spec 0024 §1).
+    const lastWith = (ts: number[], cols: Record<string, (number | null)[]>, metrics: { key: string }[]) => {
+      for (let i = ts.length - 1; i >= 0; i--) if (metrics.some((cm) => cols[cm.key]?.[i] != null)) return i;
       return -1;
     };
-    const lastIdx = lastWith(gxs, gcols, CARD_METRICS);
-    const lastWindIdx = lastWith(windGxs, windGcols, AIR_CARD_METRICS);
-    // Default (no hover): keep the "hover to read" hint in the time slot, but ALWAYS
-    // render the latest values so the card is at its full height from the start — no
-    // layout jump when you hover (height is width-robust, not a guessed min-height).
-    // "Hover the chart" is a lie on a phone — a coarse pointer gets the touch wording (spec 0016).
-    const hint = () => (window.matchMedia('(hover: none)').matches ? m.chart_touch_hint() : m.chart_hover_hint());
-    // Rendered index, so a synced pointer move writes the card ONCE and not once per panel (every
-    // panel drives it now — see the setCursor hook). -2 = "nothing rendered yet".
-    let cardIdx = -2;
+    const atNow = xmax >= Date.now() / 1000 - edgeTol(winSpan) && winSpan <= DETAIL_30MIN && !!detail;
+    const rest: At | null = atNow
+      ? { t: Date.now() / 1000, sea: lastWith(gxs, gcols, CARD_METRICS), air: lastWith(windGxs, windGcols, AIR_CARD_METRICS) }
+      : null;
+    // Rendered instant, so a synced pointer move writes the headings ONCE and not once per panel.
+    let shown: string | null = null;
+    const restStamp = () => {
+      if (shown !== '' || !stampEl) return;
+      const sameYear = new Date(xmin * 1000).getUTCFullYear() === new Date(xmax * 1000).getUTCFullYear();
+      stampEl.textContent = atNow
+        ? `${m.nav_now()}, ${fmtTimeOfDay(Date.now(), locale, tz, units.clock)}`
+        : m.ts_from_to({ from: (sameYear ? fmtDayMonth : fmtDay)(xmin * 1000, locale, tz), to: fmtDay(xmax * 1000, locale, tz) });
+    };
     const resetCard = () => {
-      if (cardIdx === -1) return;
-      cardIdx = -1;
-      if (timeEl) timeEl.textContent = hint();
-      if (statsEl) statsEl.innerHTML = lastIdx >= 0 ? chipsHTML(lastIdx, true) : '';
+      if (shown === '') return;
+      shown = '';
+      fillSlots(null);
+      restStamp();
     };
     resetCardRef.current = () => {
-      cardIdx = -2; // force the next reset through (the caller wants the card cleared now)
+      shown = null; // force the next reset through (the caller wants the readout cleared now)
       resetCard();
     };
-    const renderCard = (idx: number | null | undefined) => {
-      if (idx == null || idx < 0) {
+    const renderCard = (t: number | null) => {
+      if (t == null) {
         resetCard();
         return;
       }
-      if (idx === cardIdx) return;
-      cardIdx = idx;
-      const stamp = fmtDateTime(gxs[idx] * 1000, locale, tz, units.clock);
-      if (timeEl) timeEl.textContent = stamp;
-      if (statsEl) statsEl.innerHTML = chipsHTML(idx);
+      const a = at(t);
+      const key = `${a.sea}|${a.air}|${Math.round(a.t / 300)}`;
+      if (key === shown) return;
+      shown = key;
+      // A daily mean has a day, not an hour.
+      const stamp = detail || windDetail ? fmtDateTime(a.t * 1000, locale, tz, units.clock) : fmtDay(a.t * 1000, locale, tz);
+      timeTag.textContent = stamp;
+      if (stampEl) stampEl.textContent = stamp;
+      fillSlots(a);
       // The bar shows the same instant + the core values; it is only VISIBLE during/after a scrub.
       if (scrubTimeEl) scrubTimeEl.textContent = stamp;
-      if (scrubStatsEl) scrubStatsEl.innerHTML = scrubHTML(idx);
+      if (scrubStatsEl) scrubStatsEl.innerHTML = scrubHTML(a);
     };
-    // Snap a TIME to the buoy grid — how the tide + Air panels (their own x-grids) drive the one
-    // shared readout, instead of leaving it stale while every crosshair moved (spec 0017 §5).
-    const buoyIdxAt = (t: number): number => {
-      if (gxs.length === 0) return -1;
-      let lo = 0;
-      let hi = gxs.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (gxs[mid] < t) lo = mid + 1;
-        else hi = mid;
-      }
-      if (lo > 0 && Math.abs(gxs[lo - 1] - t) < Math.abs(gxs[lo] - t)) lo -= 1;
-      return lo;
-    };
-    resetCard();
 
     // Accessible summary: latest + window min/max/range per metric (spec 0006 §6).
     const summaryRows = CARD_METRICS.map((cm) => {
@@ -1596,7 +1667,7 @@ export default function TimeSeries({
       const line = document.createElement('div');
       line.setAttribute('aria-hidden', 'true');
       line.style.cssText = 'position:absolute;left:var(--ts-pad);right:var(--ts-pad);height:2px;border-radius:2px;background:var(--accent);box-shadow:0 0 0 4px color-mix(in oklab, var(--accent) 18%, transparent);z-index:40;pointer-events:none;';
-      const chipColor = def ? REALM_COLOR[def.realm] : 'var(--accent)';
+      const chipColor = def ? GROUP_COLOR[groupOf(def)] : 'var(--accent)';
       const chip = document.createElement('div');
       chip.setAttribute('aria-hidden', 'true');
       chip.textContent = def ? m[def.titleKey]() : '';
@@ -1681,8 +1752,16 @@ export default function TimeSeries({
       cancelDrag = abort;
     };
 
+    let card: HTMLElement = host;
+    let cardGroup: Group | null = null;
     visibleFlat.forEach((panel, idx) => {
-      const isLast = idx === visibleFlat.length - 1;
+      const next = visibleFlat[idx + 1];
+      // The last panel of its card: it prints the time axis.
+      const isLast = !next || groupOf(next) !== groupOf(panel);
+      if (cardGroup !== groupOf(panel)) {
+        cardGroup = groupOf(panel);
+        card = makeCard(cardGroup);
+      }
       // Air panels read the wind station's source + x-grid; Sea panels read the buoy's. Both
       // share the x-scale + crosshair sync, so they line up at every zoom (spec 0013).
       const air = panel.realm === 'air';
@@ -1694,66 +1773,56 @@ export default function TimeSeries({
       // z-10 keeps the panels (and headings) above the day-separator overlay (z-0).
       wrap.className = 'relative z-10 w-full overflow-hidden';
       const heading = document.createElement('div');
-      // Glued panels (spread under direction) get no top gap so the pair reads as one block.
-      // `flex-wrap`: title + unit + realm tag + the N/E/S/O legend + the eye don't fit on one line
-      // at ~320px, and without wrapping the right-hand group overflowed the page (spec 0017 §2).
-      heading.className = `${panel.glued ? 'mt-0' : 'mt-[0.6rem]'} mb-[0.1rem] ml-[0.2rem] relative z-10 flex w-full flex-wrap items-center gap-y-[0.15rem] text-[0.74rem] uppercase tracking-[0.07em] text-faint`;
-      const panelIcon = PANEL_ICON[panel.titleKey];
-      const titleIcon = panelIcon ? iconSvg(panelIcon, { className: 'mr-1.5 shrink-0', color: `var(${panel.series[0].colorVar})` }) : '';
-      // Realm cue (spec 0013): a coloured left bar + a Mer/Air chip so a long stack always reads
-      // sea-vs-air at a glance. A glued child (spread) inherits its parent's — don't repeat it.
-      const realmColor = REALM_COLOR[panel.realm];
-      const realmBar = panel.glued
-        ? ''
-        : `<span aria-hidden="true" style="display:inline-block;width:3px;height:0.8rem;border-radius:2px;background:${realmColor};margin-right:0.5rem;flex:none"></span>`;
-      const realmTag = panel.glued
-        ? ''
-        : `<span class="ml-2 rounded-[0.3rem] px-1.5 py-[0.05rem] text-[0.6rem] font-normal normal-case tracking-[0.03em]" style="color:${realmColor};background:color-mix(in oklab, ${realmColor} 14%, transparent)">${air ? m.ts_tag_air() : m.ts_tag_sea()}</span>`;
-      // Both direction panels (swell + wind) carry an inline colour legend (N/E/S/O) so the
-      // cyclical from-direction hue is self-explanatory without opening the glossary. The legend +
-      // the per-panel controls share one right-aligned group.
-      const legendInner =
-        panel.glyph
-          ? [0, 90, 180, 270]
-              .map(
-                (d) =>
-                  `<span class="inline-flex items-center gap-[0.25rem]"><span class="inline-block h-[0.5rem] w-[0.5rem] rounded-full" style="background:${dirColor(d)}"></span>${dirLocale(d)}</span>`,
-              )
-              .join('')
-          : '';
-      // Unit tag beside the title (spec 0014): the display unit for a convertible measure, else the
-      // fixed unit; direction panels show none (their N/E/S/O legend carries the meaning).
-      const uKey = panel.series[0].key;
-      const uSuffix = keySuffix(uKey, units) ?? fixedUnit(uKey, panel.realm === 'air' && !windDetail);
-      const unitTag = uSuffix ? `<span class="ml-1.5 font-mono text-[0.62rem] font-normal normal-case tracking-normal text-faint">${uSuffix}</span>` : '';
-      heading.innerHTML = `${realmBar}${titleIcon}<span>${m[panel.titleKey]()}</span>${unitTag}${realmTag}<span class="ts-right ml-auto flex items-center gap-[0.55rem] text-[0.66rem]">${legendInner}</span>`;
-
-      // Per-unit controls (spec 0013): a hide "eye" + a drag handle. Glued children (spread) get
-      // none — they follow their parent. Wired imperatively since the panels live in this uPlot host.
       if (!panel.glued) {
-        const right = heading.querySelector('.ts-right');
-        // A reading that needs its note one tap away (steepness) opens the glossary at its entry:
-        // the heading is imperative DOM, so it cannot hold the React popover the tiles use.
-        if (panel.infoAnchor) {
-          const anchor = panel.infoAnchor;
-          const info = document.createElement('button');
-          info.type = 'button';
-          info.className = TS_CTL;
-          info.setAttribute('aria-label', `${m.a11y_what_is_this()} · ${m[panel.titleKey]()}`);
-          info.title = m.a11y_what_is_this();
-          info.innerHTML = iconSvg('info', { size: 15, color: 'currentColor' });
-          info.addEventListener('click', () => openGlossary(anchor));
-          right?.appendChild(info);
+        heading.className = 'ts-head relative z-10 flex flex-wrap items-center gap-x-5 gap-y-0.5 pb-1 pt-2.5';
+        const title = document.createElement('h3');
+        title.className = 'm-0 font-display text-[1.02rem] font-semibold leading-tight text-fg';
+        // The title is its own definition: this is imperative DOM, so it opens the glossary at its
+        // entry instead of holding the popover the cards use (spec 0025 §4).
+        const word = document.createElement('button');
+        word.type = 'button';
+        word.className =
+          'cursor-help rounded-[2px] border-0 bg-transparent p-0 text-left [font:inherit] text-inherit underline decoration-dotted decoration-[color:var(--text-3)] decoration-1 underline-offset-[3px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+        word.textContent = m[panel.titleKey]();
+        word.title = m.a11y_what_is_this();
+        word.addEventListener('click', () => openGlossary(panel.defKey ?? panel.id));
+        title.appendChild(word);
+        heading.appendChild(title);
+
+        const vals = document.createElement('div');
+        vals.className = 'ts-vals flex flex-wrap items-baseline gap-x-4 gap-y-0.5 max-md:order-3 max-md:basis-full md:ml-auto md:bg-[var(--ground)] md:px-1';
+        vals.setAttribute('aria-hidden', 'true'); // the accessible values are in the summary table
+        for (const v of panel.values ?? []) {
+          const slot = document.createElement('span');
+          slot.className = 'inline-flex items-baseline gap-[0.3rem] whitespace-nowrap';
+          const label = v.labelKey ? document.createElement('span') : null;
+          if (label) {
+            label.className = 'text-[0.8rem] text-muted';
+            label.textContent = m[v.labelKey!]();
+            slot.appendChild(label);
+          }
+          const num = document.createElement('span');
+          num.className = 'ts-hue font-display text-[1.1rem] font-semibold leading-none tabular-nums';
+          if (v.dir) num.classList.add('md:min-w-[2.3em]');
+          else num.classList.add('md:min-w-[1.5em]', 'md:text-right');
+          const colorVar = panel.series.find((x) => x.key === v.key)?.colorVar;
+          num.style.setProperty('--hue', colorVar ? `var(${colorVar})` : 'var(--text)');
+          const unit = document.createElement('span');
+          unit.className = `text-[0.76rem] text-muted ${v.dir ? 'min-w-[2.1em]' : ''}`;
+          slot.append(num, unit);
+          vals.appendChild(slot);
+          slots.push({ v, panel, word: label, el: num });
         }
+        heading.appendChild(vals);
+
         const eye = document.createElement('button');
         eye.type = 'button';
-        eye.className = TS_CTL;
+        eye.className = `${TS_CTL} max-md:ml-auto max-md:h-11 max-md:w-11 max-md:-my-2.5`;
         eye.setAttribute('aria-label', `${m.ts_hide()} · ${m[panel.titleKey]()}`);
         eye.title = m.ts_hide();
-        eye.innerHTML = iconSvg('eye', { size: 15, color: 'currentColor' });
+        eye.innerHTML = iconSvg('eye', { size: 16, color: 'currentColor' });
         eye.addEventListener('click', () => hideUnit(panel.id));
-        right?.appendChild(eye);
-
+        heading.appendChild(eye);
       }
 
       // Each unit lives in its own positioned box so its drag band can span the full height of the
@@ -1770,7 +1839,7 @@ export default function TimeSeries({
         band.setAttribute('role', 'button');
         band.setAttribute('aria-label', `${m.ts_reorder()} · ${m[panel.titleKey]()}`);
         band.title = m.ts_reorder();
-        band.style.setProperty('--band', REALM_COLOR[panel.realm]);
+        band.style.setProperty('--band', GROUP_COLOR[groupOf(panel)]);
         band.addEventListener('pointerdown', (e) => {
           if (e.button > 0) return;
           e.preventDefault(); // ...which also suppresses the default focus, so do it by hand
@@ -1789,11 +1858,11 @@ export default function TimeSeries({
         });
         bandEls.set(panel.id, band);
         unitBox.appendChild(band);
-        host.appendChild(unitBox);
+        card.appendChild(unitBox);
         blocks.push({ id: panel.id, els: [unitBox] });
       }
-      (unitBox ?? host).appendChild(heading);
-      (unitBox ?? host).appendChild(wrap);
+      if (!panel.glued) unitBox?.appendChild(heading);
+      unitBox?.appendChild(wrap);
 
       const inWindow = (key: string) => {
         if (!psrc) return false;
@@ -1891,7 +1960,8 @@ export default function TimeSeries({
         ticks: { stroke: gridColor, width: 1 },
         font: '12px IBM Plex Mono, monospace',
         show: isLast,
-        size: isLast ? 38 : 8,
+        space: 64, // a day label is ~50 px wide; at uPlot's 50 a phone printed "25 Dec26 Dec"
+        size: isLast ? 8 + X_AXIS_PX : 8,
         values: (_u, splits, _ai, _space, incr) => splits.map((sp) => fmtAxisTick(sp * 1000, locale, tz, incr, units.clock)),
       };
 
@@ -1918,11 +1988,8 @@ export default function TimeSeries({
       };
 
       const hooks: uPlot.Hooks.Arrays = {
-        // EVERY panel drives the shared readout (spec 0017 §5). The tide + Air panels ride their
-        // own x-grid, so their own cursor idx would index the buoy card wrongly — they convert
-        // their cursor POSITION to a time and snap that to the buoy grid instead. Hovering the
-        // wind or tide panel used to move every crosshair while the card kept the previous
-        // panel's instant, which read as "the plots aren't synced".
+        // EVERY panel drives the shared readout (spec 0017 §5), by the TIME under its cursor: each
+        // source has its own x-grid, so an index from one means nothing in another.
         setCursor: [
           (u) => {
             const idx = u.cursor.idx;
@@ -1938,8 +2005,7 @@ export default function TimeSeries({
                 el.style.opacity = '0';
               }
             }
-            if (panel.tide || air) renderCard(idx == null || left == null || left < 0 ? null : buoyIdxAt(u.posToVal(left, 'x')));
-            else renderCard(idx);
+            renderCard(idx == null || left == null || left < 0 ? null : u.posToVal(left, 'x'));
           },
         ],
         setScale: [
@@ -1971,17 +2037,17 @@ export default function TimeSeries({
       // The tide panel is never banded — it is a prediction, complete by construction.
       const silentAt = panel.tide ? null : silentAtOf(panel.realm);
       if (silentAt != null) {
-        let captions: string[] = [];
         // The arrow row is ~a line tall: it can carry the texture but not the words, so the
         // caption falls through to the next panel of that realm rather than being clipped.
         if (!labelled[panel.realm] && !panel.glyph && wantsLabel(silentAt)) {
           labelled[panel.realm] = true;
           const realm = panel.realm === 'air' ? m.cc_realm_air() : m.cc_realm_sea();
           const age = labelAge(silentAt);
-          captions = [`${realm} · ${m.ts_last_reading()} ${age}`, `${realm} · ${age}`, age];
+          const captions = [`${realm} · ${m.ts_last_reading()} ${age}`, `${realm} · ${age}`, age];
+          hooks.draw = [...(hooks.draw ?? []), (u) => drawSilenceCaption(u, silentAt, captions, DPR, bandInk, steepPlate)];
         }
         // `drawClear`, not `draw`: the band is GROUND. Grid, series and glyphs land on top of it.
-        ground.push((u) => drawSilenceBand(u, silentAt, captions, DPR, bandColor, bandInk));
+        ground.push((u) => drawSilenceBand(u, silentAt, DPR, bandColor));
       }
       if (ground.length) hooks.drawClear = ground;
 
@@ -1989,7 +2055,7 @@ export default function TimeSeries({
         width: plotWidth(),
         // Arrow row is a single thin band; the glued spread line is short too — and every kind
         // shrinks below 560px (see panelHeight).
-        height: panelHeight(panel, plotWidth()),
+        height: panelHeight(panel, plotWidth(), isLast),
         // Fixed right padding on EVERY panel. Only the last panel shows x-axis labels,
         // and uPlot would otherwise auto-reserve right-edge space for its last tick
         // label on that panel alone — making it narrower than the others, so the same
@@ -2047,7 +2113,7 @@ export default function TimeSeries({
       u.root.setAttribute('role', 'img');
       u.root.setAttribute('aria-label', m[panel.titleKey]());
       plots.push(u);
-      plotPanels.push(panel); // parallel to `plots`: lets the resize observer re-derive heights
+      plotPanels.push({ panel, axis: isLast }); // parallel to `plots`: lets the resize observer re-derive heights
 
       // The on-plot value bubble (see setCursor above): appended into the cursor layer so its left
       // offset lines up with the crosshair; hidden until the cursor enters the plot.
@@ -2070,10 +2136,6 @@ export default function TimeSeries({
       }
     });
 
-    const timeTag = document.createElement('div');
-    timeTag.setAttribute('aria-hidden', 'true');
-    timeTag.style.cssText =
-      'position:absolute;z-index:50;pointer-events:none;opacity:0;transition:opacity .08s ease;white-space:nowrap;transform:translate(-50%,0);padding:2px 7px;border-radius:6px;font:500 0.74rem/1.25 var(--font-mono);color:var(--text-2);background:color-mix(in oklab, var(--surface) 92%, transparent);border:1px solid var(--hairline);';
     host.appendChild(timeTag);
     const moveTimeTag = (e: PointerEvent) => {
       const u0 = plots[0];
@@ -2085,19 +2147,7 @@ export default function TimeSeries({
         timeTag.style.opacity = '0';
         return;
       }
-      // Snap to the buoy grid, the same index the readout card and the value bubbles report — a
-      // free-running pixel time would read 06:54 beside a card saying 07:00.
-      const t = u0.posToVal(px, 'x');
-      let lo = 0;
-      let hi = gxs.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (gxs[mid] < t) lo = mid + 1;
-        else hi = mid;
-      }
-      if (lo > 0 && Math.abs(gxs[lo - 1] - t) < Math.abs(gxs[lo] - t)) lo -= 1;
       const hr = host.getBoundingClientRect();
-      timeTag.textContent = fmtDateTime((gxs.length ? gxs[lo] : t) * 1000, locale, tz, units.clock);
       timeTag.style.left = `${e.clientX - hr.left}px`;
       timeTag.style.top = `${e.clientY - hr.top + 16}px`;
       timeTag.style.opacity = '1';
@@ -2109,6 +2159,7 @@ export default function TimeSeries({
     host.addEventListener('pointerleave', hideTimeTag);
 
     plotsRef.current = plots;
+    resetCard();
     // Release the pin only once the rebuilt stack has been laid out — the panels are still
     // collapsed this tick, so clearing it here would expose a short document and the scroll would
     // clamp (a scrollTo issued against that stale layout is clamped too, which is why we wait).
@@ -2149,7 +2200,7 @@ export default function TimeSeries({
       const w = plotWidth();
       // Height is width-dependent too (panelHeight): a rotation from portrait to landscape must
       // grow the panels back, not just widen them.
-      plots.forEach((p, i) => p.setSize({ width: w, height: panelHeight(plotPanels[i], w) }));
+      plots.forEach((p, i) => p.setSize({ width: w, height: panelHeight(plotPanels[i].panel, w, plotPanels[i].axis) }));
       if (plots[0]) renderDayOverlay(plots[0]); // widths changed → recompute line x
       renderNowLine();
     });
@@ -2182,19 +2233,19 @@ export default function TimeSeries({
 
   return (
     <section className="mt-6">
-      {/* Control bar (spec 0017 §4). Nothing is removed on a phone — it is re-laid-out by
-          priority: the ranges get one scrollable line, the navigator stays visible, and the rest
-          folds behind ⚙ Options. From md up the ⚙ is hidden and everything is inline, so the
-          desktop bar is a superset of the phone one rather than a second UI. */}
-      <div className="mb-[0.8rem] flex flex-col gap-[0.55rem]">
-        <div className={CHIP_ROW} role="group" aria-label={m.chart_range()}>
+      {/* The bar (spec 0026 §4): the window, how to move it, and the instant being read. It stays on
+          top of the charts from md up, where the values it stamps are screens below it; a phone has
+          the pinned scrub bar for that, under a place line that is already sticky. */}
+      <div className="mb-[0.8rem] flex flex-wrap items-center gap-x-3 gap-y-2 md:sticky md:top-0 md:z-30 md:-mx-2 md:bg-[color-mix(in_oklab,var(--bg)_94%,transparent)] md:px-2 md:py-2">
+        <div className={SEGMENTS} role="group" aria-label={m.chart_range()}>
           {PRESETS.map((p) => {
             const key = `p:${p.key}`;
             return (
               <button
                 key={p.key}
                 type="button"
-                className={chipCls(mode === key)}
+                aria-pressed={mode === key}
+                className={cn(SEGMENT, mode === key ? 'bg-accent text-bg' : 'text-muted hover:text-fg')}
                 onClick={() => {
                   setNavYear(null);
                   try {
@@ -2205,16 +2256,19 @@ export default function TimeSeries({
                   apply(p.days == null ? T0 : TN - p.days * DAY, TN, key);
                 }}
               >
-                {p.key}
+                {m[p.labelKey]()}
               </button>
             );
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-[0.5rem]">
-          <div className="flex items-center gap-[0.4rem]" role="group" aria-label={m.chart_navigate()}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 max-md:gap-x-2">
+          <div className="flex items-center gap-1" role="group" aria-label={m.chart_navigate()}>
             <button type="button" disabled={atStart} className={cn(chipCls(false), navBtn)} onClick={() => panBy(-0.5)} aria-label={m.chart_pan_back()} title={m.chart_pan_back()}>
               ‹
+            </button>
+            <button type="button" disabled={atEnd} className={cn(chipCls(false), navBtn)} onClick={() => panBy(0.5)} aria-label={m.chart_pan_forward()} title={m.chart_pan_forward()}>
+              ›
             </button>
             <button type="button" className={cn(chipCls(false), navBtn)} onClick={() => zoomBy(2)} aria-label={m.chart_zoom_out()} title={m.chart_zoom_out()}>
               −
@@ -2222,53 +2276,106 @@ export default function TimeSeries({
             <button type="button" className={cn(chipCls(false), navBtn)} onClick={() => zoomBy(0.5)} aria-label={m.chart_zoom_in()} title={m.chart_zoom_in()}>
               +
             </button>
-            <button type="button" disabled={atEnd} className={cn(chipCls(false), navBtn)} onClick={() => panBy(0.5)} aria-label={m.chart_pan_forward()} title={m.chart_pan_forward()}>
-              ›
-            </button>
             <button type="button" className={cn(chipCls(false), navBtn)} onClick={resetZoom} aria-label={m.chart_reset()} title={m.chart_reset()}>
               ⟲
             </button>
-          </div>
-
-          {/* Phone-only disclosure for the rest. Hidden from md up, where the group below is
-              always inline — so this button never hides a control a desktop user can see. */}
-          <button
-            type="button"
-            className={cn(chipCls(showOpts), 'md:hidden')}
-            aria-expanded={showOpts}
-            onClick={() => setShowOpts((v) => !v)}
-          >
-            <span aria-hidden="true" className="mr-1.5">⚙</span>
-            {m.chart_options()} {showOpts ? '▾' : '▸'}
-          </button>
-
-          <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-[0.5rem] max-md:basis-full', !showOpts && 'max-md:hidden')}>
-            <button type="button" className={chipCls(showJump)} aria-expanded={showJump} onClick={() => setShowJump((v) => !v)}>
-              {m.chart_jump_to()} {showJump ? '▾' : '▸'}
+            <button type="button" disabled={atEnd} className={cn(chipCls(false), navBtn, 'max-md:hidden')} onClick={goNow} aria-label={m.ts_to_now()} title={m.ts_to_now()}>
+              ⇥
             </button>
-            <div className="flex flex-wrap items-center gap-[0.4rem]" role="group" aria-label={m.chart_smoothing()}>
-              <span className="mr-[0.15rem] text-[0.72rem] uppercase tracking-[0.06em] text-faint">{m.chart_smoothing()}</span>
-              {(['raw', 'light', 'strong'] as Smooth[]).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className={chipCls(smooth === s)}
-                  onClick={() => {
-                    try {
-                      localStorage.setItem(SMOOTH_STORE, s);
-                    } catch {
-                      /* storage unavailable — the choice still applies for this session */
-                    }
-                    setSmooth(s);
-                  }}
-                >
-                  {m[`chart_smooth_${s}` as MessageKey]()}
-                </button>
-              ))}
-            </div>
+          </div>
+          <div className="flex items-center gap-[0.35rem] max-md:gap-1">
+            <button type="button" className={cn(chipCls(showJump), navBtn)} aria-expanded={showJump} aria-label={m.chart_jump_to()} title={m.chart_jump_to()} onClick={() => setShowJump((v) => !v)}>
+              <CalendarIcon size={16} />
+            </button>
+            <button
+              type="button"
+              className={cn(chipCls(showSettings), 'h-8 gap-1.5 font-body max-md:h-11 max-md:w-10 max-md:px-0')}
+              aria-expanded={showSettings}
+              aria-label={m.ts_settings()}
+              title={m.ts_settings()}
+              onClick={() => setShowSettings((v) => !v)}
+            >
+              <SlidersIcon size={16} />
+              <span className="max-md:hidden">{m.nav_charts()}</span>
+            </button>
           </div>
         </div>
+
+        <div className="ml-auto flex items-center gap-3 max-md:ml-0 max-md:min-h-9 max-md:w-full max-md:justify-between">
+          {/* Written by the render effect, 60 times a second under a moving cursor. */}
+          <span ref={stampRef} className="whitespace-nowrap text-[0.86rem] font-medium tabular-nums text-fg" title={`${m.time_buoy_local()} · ${tz}`} aria-hidden="true" />
+          {/* A phone has no room for a sixth square: the word, on the line of the instant. */}
+          {!atEnd && (
+            <button type="button" className={cn(chipCls(false), 'font-body max-md:min-h-9 md:hidden')} onClick={goNow}>
+              {m.nav_now()}
+            </button>
+          )}
+        </div>
       </div>
+
+      {showSettings && (
+        <div className="mb-[0.9rem] rounded-[0.9rem] border border-line bg-surface p-4">
+          <div className="flex flex-wrap items-center gap-[0.4rem]" role="group" aria-label={m.chart_smoothing()}>
+            <span className="mr-2 text-[0.86rem] font-semibold text-fg">{m.chart_smoothing()}</span>
+            {(['raw', 'light', 'strong'] as Smooth[]).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={smooth === s}
+                className={cn(chipCls(smooth === s), 'font-body')}
+                onClick={() => {
+                  try {
+                    localStorage.setItem(SMOOTH_STORE, s);
+                  } catch {
+                    /* storage unavailable — the choice still applies for this session */
+                  }
+                  setSmooth(s);
+                }}
+              >
+                {m[`chart_smooth_${s}` as MessageKey]()}
+              </button>
+            ))}
+          </div>
+          <p className="m-0 mb-1 mt-4 text-[0.86rem] font-semibold text-fg">
+            {m.ts_shown_count({ shown: unitList.filter((p) => !hidden.includes(p.id)).length, total: unitList.length })}
+          </p>
+          <ul className="m-0 list-none p-0 md:columns-2 md:gap-8">
+            {unitList.map((p, i) => {
+              const title = m[p.titleKey]();
+              const on = !hidden.includes(p.id);
+              const step = (to: number, label: string, glyph: string) => (
+                <button
+                  type="button"
+                  disabled={to < 0 || to >= unitList.length}
+                  className="grid h-8 w-8 place-items-center rounded-[0.4rem] border-0 bg-transparent text-muted transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 max-md:h-11 max-md:w-10"
+                  aria-label={`${label} · ${title}`}
+                  title={label}
+                  onClick={() => moveUnit(p.id, unitList[to].id, to > i)}
+                >
+                  <span aria-hidden="true">{glyph}</span>
+                </button>
+              );
+              return (
+                <li key={p.id} className="flex break-inside-avoid items-center gap-1 border-b border-line py-0.5">
+                  <span className="mr-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: GROUP_COLOR[groupOf(p)] }} aria-hidden="true" />
+                  <span className={cn('min-w-0 flex-1 text-[0.9rem]', on ? 'text-fg' : 'text-muted')}>{title}</span>
+                  {step(i - 1, m.ts_up(), '↑')}
+                  {step(i + 1, m.ts_down(), '↓')}
+                  <button type="button" aria-pressed={on} aria-label={`${m.ts_on()} · ${title}`} className={cn(chipCls(false), 'w-[5.6rem] font-body', on && 'border-accent text-fg')} onClick={() => (on ? hideUnit(p.id) : showUnit(p.id))}>
+                    {on ? m.ts_on() : m.ts_off()}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="m-0 mt-3 text-[0.8rem] leading-normal text-muted">
+            <span className="max-md:hidden">
+              {m.chart_hover_hint()}. {m.ts_manage_hint()}.
+            </span>
+            <span className="md:hidden">{m.chart_touch_hint()}.</span>
+          </p>
+        </div>
+      )}
 
       {showJump && (
         <div className="mb-[0.7rem] flex flex-wrap items-center justify-between gap-x-4 gap-y-[0.6rem]">
@@ -2323,49 +2430,6 @@ export default function TimeSeries({
         }}
       />
 
-      {/* Fixed-column readout grid: 1fr tracks keep every chip in a stable slot so a
-          value changing width (1,3 → 10,3 m) can't reflow the row and make it flicker. */}
-      <div className="hover-card mb-[0.7rem] flex flex-col gap-[0.4rem] rounded-[0.7rem] border border-line bg-surface px-[0.85rem] py-[0.5rem]" ref={cardRef} aria-hidden="true">
-        <div className="flex items-baseline justify-between gap-x-4">
-          <span className="hover-time font-mono text-[0.92rem] text-fg" />
-          <span className="shrink-0 cursor-help whitespace-nowrap font-mono text-[0.7rem] text-faint" title={m.time_buoy_local()}>
-            ◷ {tz}
-          </span>
-        </div>
-        <div className="hover-stats grid grid-cols-3 gap-x-4 gap-y-[0.35rem] max-[560px]:grid-cols-2 max-[380px]:grid-cols-1" />
-      </div>
-      {/* Series manager (spec 0013): hidden panels sit here as chips (click to restore); each
-          visible panel has a drag handle to reorder + an eye to hide. Order + hidden persist. */}
-      <div className="mb-[0.7rem] flex flex-wrap items-center gap-2">
-        {/* The hint names two pointer gestures, so it's desktop-only (spec 0017 §4) — but the
-            hidden-panel chips show at EVERY width: a hidden panel you can't find is a bug. */}
-        <span className="font-mono text-[0.66rem] uppercase tracking-[0.06em] text-faint max-md:hidden">{m.ts_manage_hint()}</span>
-        {hiddenUnits.length > 0 && (
-          <>
-            <span className="mx-1 h-3 w-px bg-divider max-md:hidden" aria-hidden="true" />
-            <span className="font-mono text-[0.66rem] uppercase tracking-[0.06em] text-faint">{m.ts_hidden()}:</span>
-            {hiddenUnits.map((id) => {
-              const p = panelById.get(id);
-              if (!p) return null;
-              const c = REALM_COLOR[p.realm];
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => showUnit(id)}
-                  aria-label={`${m.ts_show()} · ${m[p.titleKey]()}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 font-mono text-[0.72rem] text-muted transition-colors hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  style={{ borderColor: `color-mix(in oklab, ${c} 40%, var(--hairline))` }}
-                >
-                  <span className="h-2 w-2 rounded-[2px]" style={{ background: c }} aria-hidden="true" />
-                  {m[p.titleKey]()}
-                  <span className="text-faint" aria-hidden="true">+</span>
-                </button>
-              );
-            })}
-          </>
-        )}
-      </div>
       {windowEmpty && (
         <div
           className="mb-[0.7rem] flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.7rem] border border-[color-mix(in_oklab,var(--warning)_50%,var(--hairline))] bg-[color-mix(in_oklab,var(--warning)_10%,var(--surface))] px-[0.85rem] py-[0.5rem] text-[0.82rem] text-warning-ink"
@@ -2404,7 +2468,7 @@ export default function TimeSeries({
           </button>
         </div>
         {/* The core values at the scrubbed instant (spec 0017 §5). The on-plot bubbles carry ONE
-            panel's value each, and the hover card is ~1700px up the page — so the bar carries the
+            panel's value each, and the headings scroll away with theirs, so the bar carries the
             set. One scrollable line, so the bar stays two lines tall on a phone. */}
         {/* `safe center`: centred while it fits, start-aligned once it overflows — plain `center`
             would push the first values off the left edge where no scroll can reach them. */}
@@ -2413,7 +2477,7 @@ export default function TimeSeries({
 
       {/* Padding comes from `--ts-pad` in styles.css (spec 0017 §2) — the day overlay, the reorder
           drop line and the .ts-band gutter are positioned against it. */}
-      <div ref={hostRef} className="charts relative rounded-2xl border border-line bg-surface-2" />
+      <div ref={hostRef} className="charts relative flex flex-col gap-3" />
         {detailLoading && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
             <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 py-1.5 font-mono text-[0.76rem] text-muted shadow-[0_2px_12px_-4px_rgba(0,0,0,0.5)] backdrop-blur-sm">

@@ -122,7 +122,7 @@ export default function DataStatus({ hasData, refreshError }: { hasData: boolean
         role="status"
         aria-live="polite"
         className={cn(
-          'pointer-events-none fixed left-1/2 top-[0.55rem] z-[60] max-md:top-[calc(4.4rem+env(safe-area-inset-top))] -translate-x-1/2 transition-all duration-200',
+          'pointer-events-none fixed left-1/2 top-[4.2rem] z-[60] max-md:top-[calc(4.4rem+env(safe-area-inset-top))] -translate-x-1/2 transition-all duration-200',
           visible ? 'translate-y-0 opacity-100' : '-translate-y-2 opacity-0',
         )}
       >

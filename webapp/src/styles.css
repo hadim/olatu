@@ -220,25 +220,38 @@
   );
 }
 
-/* The chart host's padding lives here as a custom property (spec 0017 §2) because three other
-   things must line up with it exactly: the day-separator overlay (inset so overlay-x matches each
-   canvas's valToPos), the reorder drop line, and the .ts-band drag gutter (which sits in negative
-   offset INSIDE this padding). They all read --ts-pad; change the padding only here. It narrows on
-   a phone, where the page shell already pays for the screen edge. */
+/* The padding of a chart card lives here as a custom property (spec 0017 §2) because everything that
+   must line up with a plot reads it: the day and "now" layers (inset so their x matches each canvas's
+   valToPos), the reorder drop line, the .ts-band drag gutter (in negative offset INSIDE the padding)
+   and the width the plots are given. Change it only here. It narrows on a phone, where the page shell
+   already pays for the screen edge. */
 .charts {
   --ts-pad: 0.7rem;
-  padding: 0.75rem var(--ts-pad) var(--ts-pad);
 }
 @media (min-width: 640px) {
   .charts {
     --ts-pad: 1rem;
   }
 }
+/* One card per realm (spec 0026 §2): `--realm` is set in JS. Same ground and border as the cards of
+   Current Conditions, so a chart is recognised as sea, tide or land before its title is read. */
+.ts-card {
+  position: relative;
+  padding: 0.75rem var(--ts-pad) 0.4rem;
+  border: 1px solid color-mix(in oklab, var(--realm) 26%, var(--hairline));
+  border-radius: 1rem;
+  --ground: color-mix(in oklab, var(--realm) 6%, var(--surface));
+  background: var(--ground);
+}
+.ts-hue {
+  color: color-mix(in oklab, var(--hue, var(--text)), var(--text) var(--dir-ink)) !important;
+}
 
 /* uPlot overrides (uPlot owns this DOM). */
 .charts .u-select {
   background: color-mix(in oklab, var(--accent) 16%, transparent);
-  border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent);
+  /* A shadow, not a border: the element is always there, and at 0 x 0 a border still paints a dot. */
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 55%, transparent);
 }
 .u-cursor-pt {
   border: none !important;

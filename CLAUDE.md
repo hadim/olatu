@@ -246,11 +246,10 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   `loadWindParquetTier`); `App` threads it down race-tagged `{campaign, station}`. Current Conditions
   is two realm **cards**; the Land one closes on the **offshore/onshore** sentence (`lib/wind.ts` — station
   `wind_direction_deg` × buoy `peak_direction_deg`, swell-relative approx). Station timeseries share
-  the buoy's x-axis with per-panel **hide/reorder** (persisted `olatu.charts.order|hidden`). Keep the
+  the buoy's x-axis with per-panel **hide/reorder** (persisted `olatu.charts.order` and `olatu.charts.hidden.v2`; four of the eleven are hidden by default, spec 0026). Keep the
   temp/direction disambiguation carried by **zone + glyph + colour**. **§6 revision (2026-07-25):**
   direction is now a **cardinal colour-code** (N teal·E blue·S gold·W pink) on **both** realms — so
-  realm is carried by zone/bar/tag/values, *not* the direction hue; the hover readout also lists the
-  **Air** values (looked up by time on the station grid) + an on-plot **cursor bubble** per panel;
+  realm is carried by zone/bar/tag/values, *not* the direction hue; an on-plot **cursor bubble** per panel;
   humidity/pressure panels added;
   wind stations show as amber markers on the map; Météo-France is credited and the HF link was dropped.
 - **Units (spec 0014)** are **display-only**: the stored tiers stay canonical (wind **m/s**, temp
@@ -270,11 +269,11 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   `Glossary` has no trigger, `App` must keep it mounted for `openGlossary()`.
 - **Mobile is a layout mode, not a second UI (spec 0017).** Only the **page shell** pays for the
   screen edge on a phone (`px-3 sm:px-5`); cards/zones shrink their own padding instead of stacking
-  a third inset, and the chart host's padding is **`--ts-pad`** (styles.css) because the day
-  overlay, the reorder drop line and the `.ts-band` gutter all position against it — never
+  a third inset, and a chart card's padding is **`--ts-pad`** (styles.css) because the day
+  layers, the reorder drop line and the `.ts-band` gutter all position against it — never
   hard-code `1rem` there again. Chart controls **lose nothing** on a phone:
-  ranges become one scrollable line, the navigator stays out, smoothing/jump fold behind a
-  phone-only ⚙ Options (`md:hidden` + `max-md:hidden`), so desktop is a superset. **Never size a
+  ranges become one scrollable line and the rest is icons; smoothing, order and hidden panels are in
+  the same settings panel at every width (spec 0026 §4). **Never size a
   uPlot from `host.clientWidth`** (it includes padding → plots overflow and the x-axis right edge is
   clipped): use the content width. **Never put `sr-only` on a `<table>`** — a table treats
   `width:1px` as a minimum, so it doesn't hide and it adds phantom horizontal scroll; wrap it.
@@ -353,17 +352,20 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   the ~1700px chart stack into a scroll trap on a phone. The plot hit area sets `touch-action: pan-y`
   so the BROWSER scrolls vertically; a JS axis-lock (8px) then claims only horizontal gestures. One
   finger horizontal = **scrub to read**, two fingers = pan/zoom — don't move pan back to one finger.
-  The touch readout bar is **fixed to the viewport** (the hover card sits ~1700px above the panel
-  you're touching) and is deliberately **not cleared on `touchend`**; the ✕ is the only way out, so
+  The touch readout bar is **fixed to the viewport** (a heading is under your hand or a screen away) and is deliberately **not cleared on `touchend`**; the ✕ is the only way out, so
   keep it. It also carries the **core values** beside the stamp (spec 0017 §5). The same rule applies
   to the ribbon and any new hit area: `pan-y` + an axis-lock, never `touch-none`.
-- **Every panel drives the hover readout (spec 0017 §5).** A panel on its own x-grid (tide, Air) maps
-  cursor → **time** → nearest buoy index. Don't reintroduce a "buoy panels only" guard: that was the
-  "hovering isn't synced between the plots" report — every crosshair moved while the card kept the
-  previous instant. Readout rows are label-left / **value-right** and grouped Sea/Air; keep that,
-  it's what makes the two temperatures and the two directions distinguishable at a glance.
+- **The charts are read at a TIME, never at an index (spec 0026 §3).** Every panel's cursor calls
+  `renderCard(time)`, and `at(t)` looks the instant up in each source's own grid within `reach()`
+  (45 min · 90 min · 36 h by tier), else "—". Going through the buoy's index printed three-day-old wind
+  over a silent buoy, and a "buoy panels only" guard is the old "hovering isn't synced" report. The
+  values live in each panel's **heading** (`slots`), kept at their size when empty so nothing reflows;
+  at rest they show only what is true *now* (window at the clock, native tier, source not silent).
+- **Chart cards (spec 0026 §2)** are runs of neighbouring panels of one `groupOf` (sea · tide · air),
+  made by `makeCard`; each has its own axis (last panel), day layer and "now" layer. `glued` panels are
+  the arrow row of the unit above and have no heading, no band and no place in the stores.
 - **Reorder is Pointer Events, never HTML5 drag-and-drop** (spec 0013 §7) — `draggable` does nothing on
-  touch. The one control is the per-panel **`.ts-band`** in the host's left gutter: pointer drag *and*
+  touch. The one control is the per-panel **`.ts-band`** in the card's left gutter: pointer drag *and*
   the accessible/keyboard control (`role=button`, `tabindex`, ↑/↓, re-focused after the rebuild via
   `focusBandRef`). Only the hovered `.ts-unit` lights its band — don't light the whole stack.
 - **An external outage is not a bug (spec 0020).** The refresh reads four services we don't
@@ -421,7 +423,7 @@ Shipped and live at **olatu.io** — foundation → PWA → analytics/legal → 
 webapp → units/settings + wind-UX polish → Current Conditions density → touch charts → mobile layout
 → rain accumulation → instant load from the local tier cache → CI outage tolerance → chart axis on the clock
 → CANDHIS through its API only, with sea-temperature history from 2021 → wave steepness, on the
-charts and in Current Conditions → a silent buoy makes no claims → two cards and phone tabs (specs 0001–0025). The full feature-by-feature history is in
+charts and in Current Conditions → a silent buoy makes no claims → two cards and phone tabs → charts in three cards (specs 0001–0026). The full feature-by-feature history is in
 **[docs/HISTORY.md](docs/HISTORY.md)**; the spec index + statuses are in [specs/README.md](specs/README.md).
 
 **Open owner TODO:** CI is **keyless again** since 2026-09-04 — the bucket's trusted publisher

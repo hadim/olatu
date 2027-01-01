@@ -175,7 +175,9 @@ export default function HeatRibbon({ t, tn, hs, min, max, onChange }: Props) {
   const step = Math.max(1, Math.ceil(allYears.length / maxLabels));
   const ticks = allYears
     .filter((_, i) => i % step === 0)
-    .map((year) => ({ year, pct: ((Date.UTC(year, 0, 1) / 1000 - T0) / span) * 100 }));
+    .map((year) => ({ year, pct: ((Date.UTC(year, 0, 1) / 1000 - T0) / span) * 100 }))
+    // A label is centred on its tick: in January the new year's would hang off the track.
+    .filter((tk) => (tk.pct / 100) * (width || 1000) < (width || 1000) - 16);
 
   return (
     <div className="mb-[0.9rem]">

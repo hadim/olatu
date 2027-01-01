@@ -21,7 +21,8 @@ import { Button } from '@/components/ui/button';
 
 // Each term carries its CANDHIS source field (the original code, language-neutral) and a
 // typical-range hint, so the slide-over is the full tier-3 reference (spec 0001 §6.5).
-const TERMS: { labelKey: MessageKey; defKey: MessageKey; src: string; rangeKey: MessageKey }[] = [
+// The id of an entry is its `defKey`: what the chart titles open it with.
+const TERMS: { labelKey: MessageKey; defKey: MessageKey; src: string; rangeKey?: MessageKey }[] = [
   { labelKey: 'cc_wave_height', defKey: 'def_wave_height', src: 'H1/3 · H13D', rangeKey: 'gloss_range_wave_height' },
   { labelKey: 'cc_max_wave', defKey: 'def_max_wave', src: 'Hmax · HMAXD', rangeKey: 'gloss_range_max_wave' },
   { labelKey: 'cc_period', defKey: 'def_period', src: 'Th1/3 · TH13D', rangeKey: 'gloss_range_period' },
@@ -29,6 +30,11 @@ const TERMS: { labelKey: MessageKey; defKey: MessageKey; src: string; rangeKey: 
   { labelKey: 'cc_spread', defKey: 'def_spread', src: 'EtalPic · SIGMAP', rangeKey: 'gloss_range_spread' },
   { labelKey: 'cc_sea_temp', defKey: 'def_sea_temp', src: 'TempMer', rangeKey: 'gloss_range_sea_temp' },
   { labelKey: 'tide_title', defKey: 'def_tide', src: 'api-maree.fr · IFREMER/PREVIMER', rangeKey: 'gloss_range_tide' },
+  { labelKey: 'cc_wind', defKey: 'def_wind', src: 'Météo-France · FF' },
+  { labelKey: 'cc_air_temp', defKey: 'def_air_temp', src: 'Météo-France · T' },
+  { labelKey: 'cc_rain', defKey: 'def_rain', src: 'Météo-France · RR1' },
+  { labelKey: 'cc_humidity', defKey: 'def_humidity', src: 'Météo-France · U' },
+  { labelKey: 'cc_pressure', defKey: 'def_pressure', src: 'Météo-France · PMER' },
 ];
 
 // Cardinal anchors of the cyclical direction hue (mirrors format.ts DIR_ANCHORS).
@@ -93,12 +99,12 @@ export default function Glossary() {
           <h3 className="m-0 mb-[0.65rem] font-mono text-[0.72rem] uppercase tracking-[0.08em] text-faint">{m.glossary_measurements()}</h3>
           <dl className="m-0 flex flex-col gap-[0.95rem]">
             {TERMS.map((term) => (
-              <div key={term.labelKey} className="flex flex-col gap-[0.2rem]">
+              <div key={term.labelKey} id={glossaryAnchorId(term.defKey)} tabIndex={-1} className="flex scroll-mt-4 flex-col gap-[0.2rem] outline-none">
                 <dt className="font-display text-[0.98rem] font-semibold text-fg">{m[term.labelKey]()}</dt>
                 <dd className="m-0 text-[0.86rem] leading-normal text-muted">{m[term.defKey]()}</dd>
                 <div className="mt-[0.15rem] flex flex-wrap gap-x-[0.8rem] gap-y-[0.2rem]">
                   <span className="font-mono text-[0.72rem] text-faint">{term.src}</span>
-                  <span className="text-[0.74rem] text-faint">{m.glossary_typical()}: {m[term.rangeKey]()}</span>
+                  {term.rangeKey && <span className="text-[0.74rem] text-faint">{m.glossary_typical()}: {m[term.rangeKey]()}</span>}
                 </div>
               </div>
             ))}

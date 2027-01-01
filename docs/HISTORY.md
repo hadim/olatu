@@ -9,6 +9,19 @@ entry here — keep CLAUDE.md a stable operating manual. Intent & decisions live
 
 ---
 
+## 2027-01-01 — Charts in three cards, read at a time (spec 0026)
+
+- **Three cards** (`.ts-card`, `makeCard` in `TimeSeries`): Sea, Tide, Land, each with its time axis,
+  day lines and "now" rule. About a third less height than the single well on a desktop, a quarter on a phone.
+- **Values in the headings**, read at the cursor's *time* (`at(t)`) instead of the buoy's index: over a
+  silent buoy the readout used to print the wind of its last reading, three days old.
+- **Eleven panels, seven shown**: directions became the arrow row of their quantity, spread its own
+  panel. New store `olatu.charts.hidden.v2`; an old non-empty hidden list is carried over.
+- **One bar**, sticky from 768 px, and a settings panel (smoothing, order, shown or hidden) in place of
+  the hidden tray and the phone's Options fold. Range labels are translated.
+- Chart titles open their definition; the glossary gained the five station terms.
+- The tide curve fills the plot edge to edge; phone day labels no longer touch; the silence caption has a plate.
+
 ## 2027-01-01 — Two cards, one line, three tabs (spec 0025)
 
 The page had everything and put the wind one screen down on a phone.

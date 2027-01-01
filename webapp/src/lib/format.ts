@@ -66,7 +66,7 @@ export function fmtCountdown(ms: number): string {
   return h > 0 ? `${h} h ${String(min).padStart(2, '0')}` : `${min} min`;
 }
 
-/** Full date + time for the chart hover card, e.g. "12 Jan 2024, 14:30". */
+/** Full date + time for the instant read on a chart, e.g. "12 Jan 2024, 14:30". */
 export function fmtDateTime(ms: number, locale: Locale, timeZone: string, clock: ClockPref = 'auto'): string {
   return new Intl.DateTimeFormat(locale, {
     day: 'numeric',
