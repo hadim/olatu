@@ -15,7 +15,9 @@ import { m } from '@/paraglide/messages';
 import { loadEager, loadManifest, loadLatest, loadRecent, loadTidesForManifest, loadWindEager, loadWindLatest, loadWindManifest, latestTimestamp, type Eager, type Manifest, type Series, type WindData, type WindManifest } from './lib/data';
 import type { Tides } from './lib/tides';
 import { loadParquetTier, loadWindParquetTier, type Columnar } from './lib/parquet';
-import { initialCampaign, persistCampaign, campaignUrl, buoyInfo } from './lib/buoys';
+import { BUOYS, initialCampaign, persistCampaign, campaignUrl, buoyInfo } from './lib/buoys';
+import { useBuoyActivity } from './lib/buoyActivity';
+import { freshness } from './lib/format';
 import { stationForBuoy, hasStationOverride, persistStation, clearStation, stationsForBuoy } from './lib/stations';
 
 interface Loaded {
@@ -263,6 +265,10 @@ export default function App() {
   const windHistCols =
     windHistory && windHistory.campaign === campaign && windHistory.station === stationId ? windHistory.cols : null;
 
+  // Every buoy's last sign of life: the switcher's dots, and "is it this buoy or all of them?".
+  const lastSeen = useBuoyActivity();
+  const allBuoysSilent = BUOYS.every((b) => lastSeen[b.campaign_id] && freshness(Date.now() - lastSeen[b.campaign_id]) === 'stale');
+
   // Reflect the selected buoy in the tab/title (nice for shared ?buoy= links). The
   // static index.html keeps the keyword-rich title for crawlers that don't run JS, and
   // the Open Graph/Twitter titles are static too, so link previews stay on-brand.
@@ -427,6 +433,7 @@ export default function App() {
           selectedStation={stationId}
           defaultStation={defaultStation}
           onSelectStation={onSelectStation}
+          lastSeen={lastSeen}
         />
 
         {error && (
@@ -447,7 +454,7 @@ export default function App() {
 
         {ready && (
           <>
-            <CurrentConditions latest={ready.latest} manifest={ready.manifest} tides={tideData} wind={windData} />
+            <CurrentConditions latest={ready.latest} manifest={ready.manifest} tides={tideData} wind={windData} allBuoysSilent={allBuoysSilent} />
 
             {histCols ? (
               <TimeSeries

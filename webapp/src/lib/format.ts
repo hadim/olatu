@@ -15,10 +15,13 @@ export function compass(deg: number, locale: Locale): string {
 }
 
 export function fmtNumber(value: number, locale: Locale, digits = 1): string {
+  // A value that rounds to zero prints as zero, never "-0.0": the rain tiers hold real -0.0
+  // values, and "-0,0 mm/h" reads as a broken sensor.
+  const shown = Number(value.toFixed(digits)) === 0 ? 0 : value;
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
-  }).format(value);
+  }).format(shown);
 }
 
 /** Clock-format preference (spec 0014 §6): follow the locale, or force 24 h / 12 h. */
@@ -81,6 +84,11 @@ export function fmtDateTime(ms: number, locale: Locale, timeZone: string, clock:
  *  23:40 UTC reading is already the next day in Europe/Paris. */
 export function fmtDay(ms: number, locale: Locale, timeZone: string): string {
   return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone }).format(new Date(ms));
+}
+
+/** Day and month, e.g. "29 déc.", where the line has no room for a year and the age is days. */
+export function fmtDayMonth(ms: number, locale: Locale, timeZone: string): string {
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone }).format(new Date(ms));
 }
 
 /** Locale-aware axis tick label whose detail scales with the tick spacing (seconds).

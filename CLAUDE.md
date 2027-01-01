@@ -290,7 +290,9 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   (amber, alert glyph, the state in words). Two rules there, both learned the hard way: the filter
   rides on the zone **body**, never the zone, or the alarm is greyed along with what it warns about;
   and it is `grayscale` **without opacity** — the values are the last thing the buoy reported and
-  must stay readable (a `.65` dim put the hero values at ~2.2:1 on the light theme). Staleness is
+  must stay readable (a `.65` dim put the hero values at ~2.2:1 on the light theme). **No synthesis
+  without its sources (spec 0024)**: the shore verdict needs both realms reporting, steepness needs
+  the buoy, otherwise they are absent, not grey; a dormant Sea zone has no dial. Staleness is
   derived from the DATA's timestamp, never from a pipeline flag. **One hour per zone, the hour of
   the measurement (spec 0015 §9)**: the badge says "Measured at 08:42", and every value is read
   through `lastValue(…, FRESH_MAX_MS)` — at most 2 h behind its zone's newest reading, else "—".
@@ -419,7 +421,7 @@ Shipped and live at **olatu.io** — foundation → PWA → analytics/legal → 
 webapp → units/settings + wind-UX polish → Current Conditions density → touch charts → mobile layout
 → rain accumulation → instant load from the local tier cache → CI outage tolerance → chart axis on the clock
 → CANDHIS through its API only, with sea-temperature history from 2021 → wave steepness, on the
-charts and in Current Conditions (specs 0001–0023). The full feature-by-feature history is in
+charts and in Current Conditions → a silent buoy makes no claims (specs 0001–0024). The full feature-by-feature history is in
 **[docs/HISTORY.md](docs/HISTORY.md)**; the spec index + statuses are in [specs/README.md](specs/README.md).
 
 **Open owner TODO:** CI is **keyless again** since 2026-09-04 — the bucket's trusted publisher

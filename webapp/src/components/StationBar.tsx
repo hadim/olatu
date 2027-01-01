@@ -10,6 +10,8 @@
 
 import { lazy, Suspense, useState } from 'react';
 import { useLocale, type MessageKey } from '@/lib/i18n';
+import { fmtDayMonth, freshness, type Freshness } from '../lib/format';
+import { useNow } from '../lib/useNow';
 import { m } from '@/paraglide/messages';
 import { cn } from '@/lib/utils';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -130,7 +132,19 @@ function storedCollapsed(): boolean {
 
 const EYEBROW = 'font-mono text-[0.72rem] uppercase tracking-[0.08em] text-accent';
 
-function BuoySwitcher({ selected, onSelect, compact = false }: { selected: string; onSelect: (c: string) => void; compact?: boolean }) {
+// The dot is the buoy's STATE (reporting, late, silent); the border and the tint say which one is
+// selected. It used to light up for the selected buoy, which put a live-looking dot on a buoy
+// that had said nothing for three days (spec 0024 §3). Hollow when silent, so the state never
+// rides on colour alone.
+const BUOY_DOT: Record<Freshness, string> = {
+  fresh: 'bg-accent',
+  aging: 'bg-warning',
+  stale: 'border-[1.5px] border-warning bg-transparent',
+};
+
+function BuoySwitcher({ selected, onSelect, lastSeen, compact = false }: { selected: string; onSelect: (c: string) => void; lastSeen: Record<string, number>; compact?: boolean }) {
+  const now = useNow(60_000);
+  const stateOf = (c: string): Freshness | null => (lastSeen[c] ? freshness(now - lastSeen[c]) : null);
   return (
     <ToggleGroup
       type="single"
@@ -150,11 +164,14 @@ function BuoySwitcher({ selected, onSelect, compact = false }: { selected: strin
         >
           <span
             className={cn(
-              'shrink-0 rounded-full bg-faint group-data-[state=on]:bg-accent group-data-[state=on]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--accent)_25%,transparent)]',
+              'shrink-0 rounded-full',
+              BUOY_DOT[stateOf(b.campaign_id) ?? 'fresh'],
+              stateOf(b.campaign_id) == null && 'bg-faint',
               compact ? 'h-[7px] w-[7px]' : 'h-[9px] w-[9px]',
             )}
             aria-hidden="true"
           />
+          {stateOf(b.campaign_id) === 'stale' && <span className="sr-only">{m.cc_stale()}: </span>}
           {compact ? (
             <span className="font-display text-[0.86rem] font-semibold leading-none">{b.name}</span>
           ) : (
@@ -175,14 +192,17 @@ export default function StationBar({
   selectedStation,
   defaultStation,
   onSelectStation,
+  lastSeen,
 }: {
   campaign: string;
   onSelect: (campaign: string) => void;
   selectedStation: string | null;
   defaultStation: string | null;
   onSelectStation: (id: string, isDefault: boolean) => void;
+  lastSeen: Record<string, number>;
 }) {
-  useLocale();
+  const { locale } = useLocale();
+  const now = useNow(60_000);
   const [collapsed, setCollapsed] = useState(storedCollapsed);
 
   const toggle = () =>
@@ -195,6 +215,17 @@ export default function StationBar({
       }
       return next;
     });
+
+  // "Real-time wave data" is a claim, so it is withdrawn when no buoy is reporting (spec 0024 §3).
+  const ends = BUOYS.map((b) => lastSeen[b.campaign_id]).filter((t) => t != null);
+  const allSilent = ends.length === BUOYS.length && ends.every((t) => freshness(now - t) === 'stale');
+  const eyebrow = allSilent ? (
+    <span className={cn(EYEBROW, 'shrink-0 text-warning-ink max-[560px]:order-1')}>
+      {m.picker_silent_since()} {fmtDayMonth(Math.max(...ends), locale, 'Europe/Paris')}
+    </span>
+  ) : (
+    <span className={cn(EYEBROW, 'shrink-0 max-[560px]:order-1')}>{m.picker_eyebrow()}</span>
+  );
 
   const label = collapsed ? m.station_expand() : m.station_collapse();
   const toggleBtn = (
@@ -220,9 +251,9 @@ export default function StationBar({
         // phone it folds to two rows — eyebrow + chevron up top, the switcher full-width below
         // (via order + basis-full) — so picking a buoy still needs no expand.
         <div className="flex flex-wrap items-center gap-x-3 gap-y-[0.5rem]">
-          <span className={cn(EYEBROW, 'shrink-0 max-[560px]:order-1')}>{m.picker_eyebrow()}</span>
+          {eyebrow}
           <div className="max-[560px]:order-3 max-[560px]:basis-full">
-            <BuoySwitcher selected={campaign} onSelect={onSelect} compact />
+            <BuoySwitcher selected={campaign} onSelect={onSelect} lastSeen={lastSeen} compact />
           </div>
           <div className="max-[560px]:order-4 max-[560px]:basis-full">
             <StationPicker campaign={campaign} selected={selectedStation} defaultStation={defaultStation} onSelect={onSelectStation} compact />
@@ -232,13 +263,13 @@ export default function StationBar({
       ) : (
         <>
           <div className="flex items-center justify-between gap-4">
-            <span className={EYEBROW}>{m.picker_eyebrow()}</span>
+            {eyebrow}
             {toggleBtn}
           </div>
           <div className="mt-[0.9rem] grid grid-cols-[1fr_minmax(280px,30rem)] items-start gap-6 max-[720px]:grid-cols-1 max-[720px]:gap-[1.15rem]">
             <div className="flex min-w-0 flex-col gap-[0.65rem]">
               <p className="m-0 max-w-[48ch] text-[0.95rem] leading-normal text-muted">{m.intro_description()}</p>
-              <BuoySwitcher selected={campaign} onSelect={onSelect} />
+              <BuoySwitcher selected={campaign} onSelect={onSelect} lastSeen={lastSeen} />
               <div className="mt-[0.1rem] flex flex-col gap-[0.35rem]">
                 <span className="font-mono text-[0.68rem] uppercase tracking-[0.08em] text-[color:var(--c-wind)]">{m.station_wind_heading()}</span>
                 <div>
