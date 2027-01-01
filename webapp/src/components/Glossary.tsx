@@ -7,8 +7,8 @@
 // the legend of the history ribbon, whose ~4 900 one-pixel bars blend into a tint nobody can
 // match to a swatch — seven rows explaining a code the eye cannot read.
 //
-// It can also be opened from elsewhere, scrolled to one entry (`openGlossary(anchor)` in
-// lib/glossary) — how the steepness chart panel puts its note one tap away.
+// It has no trigger of its own (spec 0025 §3): App mounts it once and `openGlossary(anchor?)` in
+// lib/glossary opens it, from the settings or scrolled to one entry from a chart or a card.
 
 import { useEffect, useRef, useState } from 'react';
 import { useLocale, type MessageKey } from '@/lib/i18n';
@@ -16,7 +16,7 @@ import { m } from '@/paraglide/messages';
 import { compass, dirColor, fmtNumber } from '../lib/format';
 import { glossaryAnchorId, onGlossaryOpen } from '../lib/glossary';
 import SteepnessScale from './SteepnessScale';
-import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 
 // Each term carries its CANDHIS source field (the original code, language-neutral) and a
@@ -41,14 +41,6 @@ const STEEPNESS_BLIND: MessageKey[] = ['steep_blind_chop', 'steep_blind_cross', 
 const NOTE_HEAD = 'm-0 mb-[0.3rem] mt-[0.9rem] text-[0.78rem] font-semibold text-fg';
 const NOTE_LIST = 'm-0 flex list-disc flex-col gap-[0.25rem] pl-[1.1rem] text-[0.84rem] leading-snug text-muted marker:text-faint';
 
-function BookIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM19 17H6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 export default function Glossary() {
   const { locale } = useLocale();
   const [open, setOpen] = useState(false);
@@ -65,13 +57,6 @@ export default function Glossary() {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button variant="outline">
-          <BookIcon />
-          <span>{m.glossary_open()}</span>
-        </Button>
-      </SheetTrigger>
-
       <SheetContent
         aria-describedby={undefined}
         onOpenAutoFocus={(e) => {

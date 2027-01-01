@@ -1,5 +1,5 @@
 // Ghost/skeleton states (spec 0006 §6 polish): the full data-widget layout is shown on
-// first paint — banner, charts and station-location — as shimmering placeholders, so the
+// first paint, cards and charts, as shimmering placeholders, so the
 // page reads as "alive and loading" instead of a bare "Loading…" line. The shimmer
 // (.skeleton) is reduced-motion gated. These are purely visual: the wrappers are
 // aria-hidden and a single sr-only role=status carries the announcement (see App).
@@ -10,36 +10,30 @@ function Skel({ className }: { className?: string }) {
   return <div className={cn('skeleton', className)} />;
 }
 
-export function BannerSkeleton() {
+/** The two cards: dial, hero and list, in the arrangement the real ones take at this width. */
+export function CardsSkeleton() {
   return (
-    <section aria-hidden="true" className="relative rounded-2xl border border-line bg-surface px-6 pb-6 pt-5">
-      <div className="mb-[1.1rem] flex items-center justify-between">
-        <Skel className="h-3.5 w-44" />
-        <Skel className="h-7 w-44 rounded-full" />
-      </div>
-      <div className="grid grid-cols-[minmax(170px,0.85fr)_1.5fr] items-center gap-x-8 gap-y-7 max-[720px]:grid-cols-1 max-[720px]:justify-items-center max-[720px]:gap-6">
-        {/* dial + caption */}
-        <div className="flex w-full flex-col items-center gap-3">
-          <Skel className="aspect-square w-full max-w-[200px] rounded-full" />
-          <Skel className="h-3 w-32" />
-          <Skel className="h-3 w-20" />
-        </div>
-        {/* hero + gauges */}
-        <div className="flex w-full flex-col gap-[1.35rem] border-l border-line pl-8 max-[720px]:items-center max-[720px]:border-l-0 max-[720px]:pl-0">
-          <div className="flex flex-col gap-2 max-[720px]:items-center">
-            <Skel className="h-3 w-28" />
-            <Skel className="h-12 w-40" />
+    <section aria-hidden="true" className="grid gap-3 md:grid-cols-2">
+      {[4, 5].map((items) => (
+        <div key={items} className="rounded-[1.1rem] border border-line bg-surface px-4 py-3.5">
+          <div className="mb-4 flex items-center justify-between">
+            <Skel className="h-6 w-16" />
+            <Skel className="h-3.5 w-32" />
           </div>
-          <div className="flex flex-wrap gap-[1.3rem] max-[720px]:justify-center">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="flex flex-col gap-2">
-                <Skel className="h-3 w-20" />
-                <Skel className="h-7 w-16" />
-              </div>
+          <div className="mb-4 flex items-center justify-between gap-6">
+            <div className="flex flex-col gap-2.5">
+              <Skel className="h-3.5 w-36" />
+              <Skel className="h-16 w-40" />
+            </div>
+            <Skel className="h-24 w-24 rounded-full" />
+          </div>
+          <div className="flex gap-4">
+            {Array.from({ length: items - 1 }).map((_, i) => (
+              <Skel key={i} className="h-9 flex-1" />
             ))}
           </div>
         </div>
-      </div>
+      ))}
     </section>
   );
 }
@@ -73,19 +67,6 @@ export function ChartsSkeleton() {
           </div>
         ))}
       </div>
-    </section>
-  );
-}
-
-export function StationLocationSkeleton() {
-  return (
-    <section aria-hidden="true" className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] content-center gap-4 rounded-2xl border border-line px-[1.3rem] py-[1.1rem]">
-      {Array.from({ length: 3 }).map((_, i) => (
-        <div key={i} className="flex flex-col gap-2">
-          <Skel className="h-3 w-20" />
-          <Skel className="h-4 w-32" />
-        </div>
-      ))}
     </section>
   );
 }

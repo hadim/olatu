@@ -1,28 +1,60 @@
-// When did each buoy last report? (spec 0024 §3)
+// What did each buoy last report? (spec 0024 §3, spec 0025 §3)
 //
-// The switcher offers three buoys, and until now only the selected one said whether it was alive:
-// switching was the only way to find out that the other two were just as silent. Each buoy's
-// manifest carries `span.end`, its newest reading, so the answer costs one small file per buoy.
-// Best-effort: an unknown buoy stays absent from the map and is drawn neutral, never "silent".
+// The switcher offers three buoys, and only the selected one used to say whether it was alive.
+// Each buoy's `latest.json` carries its newest reading, so the state dot and the quiet height
+// beside the name cost one small file per buoy. Best-effort: a buoy whose file could not be read
+// stays absent from the map and is drawn neutral, never "silent".
 
 import { useEffect, useState } from 'react';
 import { BUOYS } from './buoys';
-import { loadManifest } from './data';
+import { lastValue, latestTimestamp, loadLatest } from './data';
+import { FRESH_MAX_MS, freshness, type Freshness } from './format';
 
 const POLL_MS = 5 * 60_000;
 
-/** Newest reading per campaign (epoch ms), for the buoys whose manifest could be read. */
-export function useBuoyActivity(): Record<string, number> {
-  const [ends, setEnds] = useState<Record<string, number>>({});
+export interface BuoyReading {
+  /** Newest reading, epoch ms. */
+  at: number;
+  /** Wave height (m) and period (s) of that reading, null when it carries none. */
+  height: number | null;
+  period: number | null;
+}
+
+export type BuoyActivity = Record<string, BuoyReading>;
+
+/** A buoy's state, or null while it is unknown. */
+export const buoyState = (activity: BuoyActivity, campaign: string, now: number): Freshness | null =>
+  activity[campaign] ? freshness(now - activity[campaign].at) : null;
+
+/** True only when every buoy has answered and none of them is reporting. */
+export const allSilent = (activity: BuoyActivity, now: number): boolean =>
+  BUOYS.every((b) => buoyState(activity, b.campaign_id, now) === 'stale');
+
+/** The buoys in the order of the coast, the one order every list of them uses. */
+export const BUOYS_NORTH_TO_SOUTH = [...BUOYS].sort((a, b) => b.lat - a.lat);
+
+export function useBuoyActivity(): BuoyActivity {
+  const [activity, setActivity] = useState<BuoyActivity>({});
   useEffect(() => {
     let cancelled = false;
     const load = () => {
       for (const { campaign_id } of BUOYS) {
-        loadManifest(campaign_id)
-          .then((manifest) => {
-            const end = Date.parse(manifest.span.end);
-            if (cancelled || !Number.isFinite(end)) return;
-            setEnds((prev) => (prev[campaign_id] === end ? prev : { ...prev, [campaign_id]: end }));
+        loadLatest(campaign_id)
+          .then((latest) => {
+            const at = latestTimestamp(latest);
+            if (cancelled || at == null) return;
+            setActivity((prev) =>
+              prev[campaign_id]?.at === at
+                ? prev
+                : {
+                    ...prev,
+                    [campaign_id]: {
+                      at,
+                      height: lastValue(latest, 'significant_wave_height_m', FRESH_MAX_MS)?.value ?? null,
+                      period: lastValue(latest, 'significant_period_s', FRESH_MAX_MS)?.value ?? null,
+                    },
+                  },
+            );
           })
           .catch(() => {
             /* the last known answer stands; the page reports its own load failures */
@@ -36,5 +68,5 @@ export function useBuoyActivity(): Record<string, number> {
       window.clearInterval(id);
     };
   }, []);
-  return ends;
+  return activity;
 }

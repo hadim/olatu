@@ -1,23 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import Header from './components/Header';
-import StationBar from './components/StationBar';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import TopBar, { PlainTopBar } from './components/TopBar';
+import TabBar from './components/TabBar';
 import CurrentConditions from './components/CurrentConditions';
+import TideStrip from './components/TideStrip';
+import TidesPage from './components/TidesPage';
 import TimeSeries from './components/TimeSeries';
+import Glossary from './components/Glossary';
 import Footer from './components/Footer';
 import ConsentBanner from './components/ConsentBanner';
 import LegalPage from './pages/LegalPage';
-import { BannerSkeleton, ChartsSkeleton, StationLocationSkeleton } from './components/Skeletons';
+import { CardsSkeleton, ChartsSkeleton } from './components/Skeletons';
 import DataStatus from './components/DataStatus';
-import { useRoute } from '@/lib/route';
+import { isDashboard, useRoute } from '@/lib/route';
+import { usePhone } from '@/lib/usePhone';
 import { initAnalytics } from '@/lib/analytics';
 import { useLocale } from '@/lib/i18n';
 import { m } from '@/paraglide/messages';
 import { loadEager, loadManifest, loadLatest, loadRecent, loadTidesForManifest, loadWindEager, loadWindLatest, loadWindManifest, latestTimestamp, type Eager, type Manifest, type Series, type WindData, type WindManifest } from './lib/data';
 import type { Tides } from './lib/tides';
 import { loadParquetTier, loadWindParquetTier, type Columnar } from './lib/parquet';
-import { BUOYS, initialCampaign, persistCampaign, campaignUrl, buoyInfo } from './lib/buoys';
-import { useBuoyActivity } from './lib/buoyActivity';
-import { freshness } from './lib/format';
+import { initialCampaign, persistCampaign, campaignUrl, buoyInfo } from './lib/buoys';
+import { allSilent, useBuoyActivity } from './lib/buoyActivity';
 import { stationForBuoy, hasStationOverride, persistStation, clearStation, stationsForBuoy } from './lib/stations';
 
 interface Loaded {
@@ -51,41 +54,21 @@ const WIND_HISTORY_COLUMNS = [
 ];
 
 // The page shell. On a phone the SHELL is the only thing that pays for the screen edge (spec
-// 0017 §2): the cards inside it shrink their own padding instead of stacking a third inset.
-const PAGE = 'mx-auto max-w-[1100px] px-3 pb-12 pt-5 sm:px-5';
-
-function Fact({ label, children, mono = true }: { label: string; children: ReactNode; mono?: boolean }) {
-  return (
-    <div className="flex flex-col gap-[0.2rem]">
-      <dt className="text-[0.76rem] uppercase tracking-[0.06em] text-faint">{label}</dt>
-      <dd className={`m-0 text-fg ${mono ? 'font-mono text-[0.95rem]' : 'text-[0.9rem] leading-snug'}`}>{children}</dd>
-    </div>
-  );
-}
-
-// Compact station facts strip (the static locator map was dropped — the top locator map
-// is now interactive and flies to the selected buoy, so a second static map was redundant;
-// water depth was always "not published" for these buoys, so it's dropped too). See spec 0007.
-function StationFacts({ manifest }: { manifest: Manifest }) {
-  const b = manifest.buoy;
-  return (
-    <dl className="mt-6 m-0 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] content-center gap-4 rounded-2xl border border-line px-[1.3rem] py-[1.1rem]">
-      <Fact label={m.station_position()}>{b.lat.toFixed(4)}°N, {Math.abs(b.lon).toFixed(4)}°W</Fact>
-      <Fact label={m.station_sensor()}>{b.sensor}</Fact>
-      {/* Partners, not the network operator: Candhis's own conditions of use credit each
-          campaign to the organisations behind it, and 06403 is Département 64 with no Cerema
-          — so "Opérateur: Cerema" here was not a shorthand, it was wrong. Falls back to the
-          operator for a manifest cached before `partners` shipped (spec 0019). */}
-      <Fact label={b.partners ? m.station_partners() : m.station_operator()} mono={!b.partners}>
-        {(b.partners ?? [b.operator]).join(' · ')}
-      </Fact>
-    </dl>
-  );
-}
+// 0017 §2): the cards inside it shrink their own padding instead of stacking a third inset. Its
+// bottom leaves room for the tab bar, which is fixed over it (spec 0025 §2).
+const PAGE = 'mx-auto max-w-[1200px] px-3 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-5 md:pb-10 md:pt-4';
 
 export default function App() {
   useLocale();
   const route = useRoute();
+  // Two layouts, one page (spec 0025 §2): three tabs on a phone, a single scroll above.
+  const phone = usePhone();
+  // The charts are built the first time their tab is opened, then kept (hidden) with their window
+  // and zoom. Building them in a tab nobody opened would cost every phone visit a few megabytes.
+  const [chartsSeen, setChartsSeen] = useState(false);
+  useEffect(() => {
+    if (route === 'charts') setChartsSeen(true);
+  }, [route]);
   const [campaign, setCampaignState] = useState<string>(initialCampaign);
 
   // Restore analytics for a returning visitor who already granted consent (no-op otherwise;
@@ -266,8 +249,7 @@ export default function App() {
     windHistory && windHistory.campaign === campaign && windHistory.station === stationId ? windHistory.cols : null;
 
   // Every buoy's last sign of life: the switcher's dots, and "is it this buoy or all of them?".
-  const lastSeen = useBuoyActivity();
-  const allBuoysSilent = BUOYS.every((b) => lastSeen[b.campaign_id] && freshness(Date.now() - lastSeen[b.campaign_id]) === 'stale');
+  const activity = useBuoyActivity();
 
   // Reflect the selected buoy in the tab/title (nice for shared ?buoy= links). The
   // static index.html keeps the keyword-rich title for crawlers that don't run JS, and
@@ -410,32 +392,39 @@ export default function App() {
     };
   }, [campaign, stationId]);
 
-  if (route !== 'home') {
+  if (!isDashboard(route)) {
     return (
-      <div className={PAGE}>
-        <Header />
+      <div className={`${PAGE} pt-4`}>
+        <PlainTopBar />
         <LegalPage route={route} />
         <Footer />
+        <Glossary />
         <ConsentBanner />
       </div>
     );
   }
 
+  const shows = (tab: typeof route) => !phone || route === tab;
+  const { lat, lon } = buoyInfo(campaign);
+
   return (
     <div className={PAGE}>
       <DataStatus hasData={!!ready} refreshError={refreshError} />
-      <Header />
+      <TopBar
+        place={{
+          campaign,
+          onSelect: setCampaign,
+          activity,
+          manifest: ready?.manifest ?? null,
+          selectedStation: stationId,
+          defaultStation,
+          onSelectStation,
+        }}
+        seaAt={ready ? latestTimestamp(ready.latest) : null}
+        windAt={windData ? latestTimestamp(windData.latest) : null}
+      />
 
       <main>
-        <StationBar
-          campaign={campaign}
-          onSelect={setCampaign}
-          selectedStation={stationId}
-          defaultStation={defaultStation}
-          onSelectStation={onSelectStation}
-          lastSeen={lastSeen}
-        />
-
         {error && (
           <div className="mt-8 text-base text-danger">
             {m.state_error()}
@@ -446,48 +435,67 @@ export default function App() {
         {!error && !ready && (
           <>
             <p className="sr-only" role="status">{m.state_loading()}</p>
-            <BannerSkeleton />
-            <ChartsSkeleton />
-            <StationLocationSkeleton />
+            {shows('home') && <CardsSkeleton />}
+            {shows('charts') && <ChartsSkeleton />}
           </>
         )}
 
         {ready && (
           <>
-            <CurrentConditions latest={ready.latest} manifest={ready.manifest} tides={tideData} wind={windData} allBuoysSilent={allBuoysSilent} />
-
-            {histCols ? (
-              <TimeSeries
-                key={campaign}
-                campaign={campaign}
-                data={histCols}
-                tz={ready.manifest.timezone}
-                lastT={lastT}
-                windLastT={windLastT}
-                yearFiles={yearFiles}
-                hourlyFiles={hourlyFiles}
-                tides={tideData}
-                windStation={windData ? windData.station : null}
-                windHistory={windHistCols}
-                windYearFiles={windYearFiles}
-                windHourlyFiles={windHourlyFiles}
-              />
-            ) : historyError ? (
-              <div className="mt-8 text-base text-danger">{m.state_charts_error()}</div>
-            ) : (
+            {shows('home') && (
               <>
-                <p className="sr-only" role="status">{m.state_loading()}</p>
-                <ChartsSkeleton />
+                <CurrentConditions
+                  campaign={campaign}
+                  latest={ready.latest}
+                  manifest={ready.manifest}
+                  wind={windData}
+                  defaultStation={defaultStation}
+                  selectedStation={stationId}
+                  onSelectStation={onSelectStation}
+                  allBuoysSilent={allSilent(activity, Date.now())}
+                />
+                <TideStrip tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />
               </>
             )}
 
-            <StationFacts manifest={ready.manifest} />
+            {phone && route === 'tides' && <TidesPage tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />}
+
+            {(!phone || chartsSeen || route === 'charts') && (
+              <div hidden={!shows('charts')}>
+                {histCols ? (
+                  <TimeSeries
+                    key={campaign}
+                    campaign={campaign}
+                    data={histCols}
+                    tz={ready.manifest.timezone}
+                    lastT={lastT}
+                    windLastT={windLastT}
+                    yearFiles={yearFiles}
+                    hourlyFiles={hourlyFiles}
+                    tides={tideData}
+                    windStation={windData ? windData.station : null}
+                    windHistory={windHistCols}
+                    windYearFiles={windYearFiles}
+                    windHourlyFiles={windHourlyFiles}
+                  />
+                ) : historyError ? (
+                  <div className="mt-8 text-base text-danger">{m.state_charts_error()}</div>
+                ) : (
+                  <>
+                    <p className="sr-only" role="status">{m.state_loading()}</p>
+                    <ChartsSkeleton />
+                  </>
+                )}
+              </div>
+            )}
           </>
         )}
       </main>
 
       <Footer manifest={ready?.manifest ?? null} />
-      <ConsentBanner />
+      <Glossary />
+      {phone && <TabBar route={route} />}
+      <ConsentBanner aboveTabs={phone} />
     </div>
   );
 }

@@ -218,3 +218,10 @@ export function relativeAgo(ms: number, locale: Locale, now: number, style: 'lon
   if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), 'hour');
   return rtf.format(Math.round(diffSec / 86400), 'day');
 }
+
+/** How long a source has been silent, e.g. "3 days", "8 hours" (spec 0025 §4). */
+export function fmtSilence(ms: number, locale: Locale): string {
+  const hours = Math.floor(ms / 3_600_000);
+  const [n, unit] = hours < 48 ? [hours, 'hour'] : [Math.floor(hours / 24), 'day'];
+  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(n);
+}

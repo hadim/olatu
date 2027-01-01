@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { m } from '@/paraglide/messages';
 import { Button } from '@/components/ui/button';
 import { useConsent, setConsent } from '@/lib/analytics';
-import { routeHref, type Route } from '@/lib/route';
+import { routeHref, type LegalRoute } from '@/lib/route';
 
 // Static legal pages (spec 0011): mentions légales, privacy policy, contact. One component
 // switches on the route so they share a single prose layout, "back to Olatu" link and
@@ -130,13 +130,13 @@ function Contact() {
   );
 }
 
-const TITLES: Record<Exclude<Route, 'home'>, () => string> = {
+const TITLES: Record<LegalRoute, () => string> = {
   legal: m.legal_title,
   privacy: m.privacy_title,
   contact: m.contact_title,
 };
 
-export default function LegalPage({ route }: { route: Exclude<Route, 'home'> }) {
+export default function LegalPage({ route }: { route: LegalRoute }) {
   // Land at the top when arriving on a legal page (hash nav doesn't reset scroll on its own).
   useEffect(() => {
     window.scrollTo(0, 0);

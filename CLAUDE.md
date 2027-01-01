@@ -240,18 +240,18 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   `WIND_ACCUM_VARS`, not to the mean path. See the 2026-08-24 LEARNINGS entry.
 - **Wind webapp (spec 0013)** = the **Air realm** (amber `--c-wind`) opposite the buoy **Mer realm**
   (teal), one colour+glyph system across selection · current conditions · timeseries so "buoy vs
-  station" reads at a glance. A **station picker** sits beside the (kept) collapsible buoy switcher:
+  station" reads at a glance. The **station picker** is the Land card's caption (and in the place sheet):
   default = the manifest `wind` pointer, override **persisted per buoy** (`olatu.station`). A station
   loads with the **same code path as a buoy** (`data.windBase(station)` + `loadWind*` +
   `loadWindParquetTier`); `App` threads it down race-tagged `{campaign, station}`. Current Conditions
-  is two realm **zones** joined by the **offshore/onshore** bridge (`lib/wind.ts` — station
+  is two realm **cards**; the Land one closes on the **offshore/onshore** sentence (`lib/wind.ts` — station
   `wind_direction_deg` × buoy `peak_direction_deg`, swell-relative approx). Station timeseries share
   the buoy's x-axis with per-panel **hide/reorder** (persisted `olatu.charts.order|hidden`). Keep the
   temp/direction disambiguation carried by **zone + glyph + colour**. **§6 revision (2026-07-25):**
   direction is now a **cardinal colour-code** (N teal·E blue·S gold·W pink) on **both** realms — so
   realm is carried by zone/bar/tag/values, *not* the direction hue; the hover readout also lists the
   **Air** values (looked up by time on the station grid) + an on-plot **cursor bubble** per panel;
-  humidity/pressure panels added; the offshore/onshore verdict is a softened banner **above** the zones;
+  humidity/pressure panels added;
   wind stations show as amber markers on the map; Météo-France is credited and the HF link was dropped.
 - **Units (spec 0014)** are **display-only**: the stored tiers stay canonical (wind **m/s**, temp
   **°C**, pressure **hPa**). Convert at the **last moment** via `lib/units` (`useUnits` +
@@ -261,13 +261,18 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   with the chart smoothing. The **clock format** (Auto · 24 h · 12 h, spec 0014 §6) is a field of the
   same store: pass `units.clock` to `fmtTimeOfDay`/`fmtClock`/`fmtDateTime`/`fmtAxisTick` at every new
   call site. 24 h is `hourCycle: 'h23'`, **not** `hour12: false` (that renders midnight `24:00`).
+- **One page, two layouts, one breakpoint (spec 0025).** From 768 px a single scroll; below, three
+  tabs (`TabBar`, hash routes `#/charts` `#/tides`) under a sticky place line. `lib/usePhone.ts` is
+  that breakpoint and equals Tailwind's `md`: don't introduce another. `TimeSeries` is mounted only
+  once its tab has been opened, then kept under `hidden`; a hidden host measures 0, so anything that
+  resizes a uPlot must skip that. A tab's scroll position is saved on the **click**, before `href="#"`
+  scrolls the page. Settings (language, theme, units) and the place sheet hold what is set rarely;
+  `Glossary` has no trigger, `App` must keep it mounted for `openGlossary()`.
 - **Mobile is a layout mode, not a second UI (spec 0017).** Only the **page shell** pays for the
   screen edge on a phone (`px-3 sm:px-5`); cards/zones shrink their own padding instead of stacking
   a third inset, and the chart host's padding is **`--ts-pad`** (styles.css) because the day
   overlay, the reorder drop line and the `.ts-band` gutter all position against it — never
-  hard-code `1rem` there again. Below **720px** the realm zones + tide strip **centre** (`text-center`
-  only — `justify-items-center` shrink-wraps a `@container` tile and collapses its `cqw` type
-  scale); from 720px up the 0015 left-alignment stands. Chart controls **lose nothing** on a phone:
+  hard-code `1rem` there again. Chart controls **lose nothing** on a phone:
   ranges become one scrollable line, the navigator stays out, smoothing/jump fold behind a
   phone-only ⚙ Options (`md:hidden` + `max-md:hidden`), so desktop is a superset. **Never size a
   uPlot from `host.clientWidth`** (it includes padding → plots overflow and the x-axis right edge is
@@ -277,20 +282,16 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
 - **Current Conditions is a REAL-TIME snapshot (spec 0015).** No trends, deltas, history or forecast
   on that card — a full 24 h sparkline + delta + range pass was built and rejected by the owner as
   too much information. It answers "what now"; the chart stack below answers "how did it get there".
-  Its density instead comes from layout: a 128 px dial that is the *only* place the cardinal +
-  degrees appear, one `Metric` tile per reading, and grids that fill edge to edge (Mer 4-up, Air
-  6-up — never a `max-w` cap or an over-wide column). Air packs six-up only because
-  `cc_air_temp_short`/`cc_sea_temp_short` are printed; keep the full names in the popover title.
-  **Freshness is per realm, never per card (spec 0015 §7)** — the badge lives in each `ZoneHeader`
+  Two cards, **Sea** and **Land**, each a hero, a dial and a list (spec 0025 §4); the words on a card
+  are its definition buttons (`Term`), so degrees, spread and gust direction live one tap away.
+  **Freshness is per realm, never per card (spec 0015 §7)** — the stamp lives in each card's header
   (Mer reads the buoy tier, Air the station tier). The two feeds fail independently (CANDHIS froze
   on all three buoys at once on 2026-08-21 while Météo-France kept reporting), so never put a single
-  buoy-fed badge back in the header row, and never treat the card element as one source. A `stale`
+  buoy-fed stamp over both. A `stale`
   realm (> 6 h) is **dormant**, not merely desaturated (§8): it drops its realm identity — hatched
-  sunken ground, dashed neutral border, hollow tag, `grayscale` body — and its badge gets **louder**
-  (amber, alert glyph, the state in words). Two rules there, both learned the hard way: the filter
-  rides on the zone **body**, never the zone, or the alarm is greyed along with what it warns about;
-  and it is `grayscale` **without opacity** — the values are the last thing the buoy reported and
-  must stay readable (a `.65` dim put the hero values at ~2.2:1 on the light theme). **No synthesis
+  sunken ground, dashed neutral border, hollow tag, no realm colour on the values — and its stamp gets
+  **louder** (amber, alert glyph, the state in words). The values are never dimmed: they are the last
+  thing the buoy reported and must stay readable (a `.65` dim put them at ~2.2:1 on light). **No synthesis
   without its sources (spec 0024)**: the shore verdict needs both realms reporting, steepness needs
   the buoy, otherwise they are absent, not grey; a dormant Sea zone has no dial. Staleness is
   derived from the DATA's timestamp, never from a pipeline flag. **One hour per zone, the hour of
@@ -298,12 +299,11 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   through `lastValue(…, FRESH_MAX_MS)` — at most 2 h behind its zone's newest reading, else "—".
   Never read a card value with an unbounded `lastValue` (a buoy that loses one sensor then shows
   a 35 h-old direction under a fresh stamp); a value older than its zone's stamp prints its own
-  hour (`LagStamp`), and Olatu's refresh time stays in the popover. **Tile type is sized in `cqw`, never `vw`** — each tile is a `@container`, and the page is capped
-  at `max-w-[1100px]` so viewport units stop tracking the box past ~1140px; the `clamp` bounds come
-  from the widest string a tile must hold without wrapping (Air's "1 020 hPa"), so re-tune them if
-  you change the column count. Values align by **`subgrid`** (tile spans two rows, label
-  `self-start`, value `self-end`) — don't put a `min-h` back on the label, it reserves a blank line
-  in the common case where nothing wraps.
+  hour (`LagStamp`), and Olatu's refresh time stays in the popover. **Cards are laid out by
+  container query, never by viewport**: below 30rem of card the list is a row under the hero, above it
+  is a column beside it. Type is in `cqw` within a `clamp` whose bounds come from the widest string
+  ("102 km/h", "1 020 hPa"); re-tune them if a card gains a value. ⚠️ `cn()` is tailwind-merge: a
+  `text-[…]` size **after** a `leading-*` class silently removes it, so put the leading last.
 - **Never run `npm audit fix --force` in `webapp/`.** The remaining advisories all sit under
   `@vite-pwa/assets-generator` (whose latest still pins `sharp ^0.33.5`), so `--force` "fixes" them by
   **downgrading `vite-plugin-pwa` 1.3 -> 0.18.2**. They're patched instead via `overrides` in
@@ -421,7 +421,7 @@ Shipped and live at **olatu.io** — foundation → PWA → analytics/legal → 
 webapp → units/settings + wind-UX polish → Current Conditions density → touch charts → mobile layout
 → rain accumulation → instant load from the local tier cache → CI outage tolerance → chart axis on the clock
 → CANDHIS through its API only, with sea-temperature history from 2021 → wave steepness, on the
-charts and in Current Conditions → a silent buoy makes no claims (specs 0001–0024). The full feature-by-feature history is in
+charts and in Current Conditions → a silent buoy makes no claims → two cards and phone tabs (specs 0001–0025). The full feature-by-feature history is in
 **[docs/HISTORY.md](docs/HISTORY.md)**; the spec index + statuses are in [specs/README.md](specs/README.md).
 
 **Open owner TODO:** CI is **keyless again** since 2026-09-04 — the bucket's trusted publisher

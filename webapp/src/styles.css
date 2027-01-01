@@ -43,6 +43,11 @@
   --c-tide: #5b8ff5; /* tide/marée — a deeper indigo-blue, distinct from the sky-blue period */
   --c-wind: #f4b740; /* wind/vent — Air realm (spec 0013): warm amber vs the cool sea palette */
   --c-airtemp: #ff6f91; /* air temp — plotted next to the wind, amber read as "more wind" */
+  --dir-ink: 0%; /* ink mixed into the direction hues of the dials (spec 0025 §4) */
+  --accent-ink: #38e1c6; /* --accent as small text, or under white */
+  --tide-ink: #8fb2ff; /* --c-tide as text */
+  --on-realm: #08201a; /* ink on a filled realm tag */
+  --verdict-ink: 0%; /* ink mixed into the shore verdict's colour, for AA as text */
   color-scheme: dark;
 }
 
@@ -71,6 +76,11 @@
   --c-tide: #2f6fd0; /* tide/marée */
   --c-wind: #a06600; /* wind/vent — Air realm (spec 0013): darkened amber for AA on light */
   --c-airtemp: #c42a56; /* air temp — see the dark theme */
+  --dir-ink: 38%;
+  --accent-ink: #0b7565;
+  --tide-ink: #2a62ba;
+  --on-realm: #ffffff;
+  --verdict-ink: 45%;
   color-scheme: light;
 }
 
@@ -319,7 +329,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.2rem 0.55rem 0.2rem 0.4rem;
+  padding: 0.1rem 0.35rem 0.1rem 0.55rem;
   background: color-mix(in oklab, var(--surface) 88%, transparent);
   border: 1px solid var(--divider);
   border-radius: 999px;
@@ -354,11 +364,6 @@
   font-family: var(--font-display);
   font-weight: 600;
   font-size: 0.78rem;
-}
-/* Declutter when buoys sit close: only the active marker shows its name; others reveal
-   theirs on hover. */
-.locator-marker:not(.locator-marker--active):not(:hover) .locator-name {
-  display: none;
 }
 
 /* Wind/air stations on the locator map (spec 0013 rev): amber (Air realm) reference markers,

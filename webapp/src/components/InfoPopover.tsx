@@ -17,7 +17,8 @@ interface InfoPopoverProps {
   triggerClassName?: string;
   /** Inline style for a custom trigger whose colours are computed (the shore verdict pill). */
   triggerStyle?: CSSProperties;
-  triggerLabel?: string;
+  /** `null` = the trigger's own text is its name (a dotted term). */
+  triggerLabel?: string | null;
 }
 
 const DEFAULT_TRIGGER =
@@ -27,7 +28,7 @@ export default function InfoPopover({ title, body, children, align = 'start', tr
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={triggerLabel ?? m.a11y_what_is_this()} className={triggerClassName ?? DEFAULT_TRIGGER} style={triggerStyle}>
+        <button type="button" aria-label={triggerLabel === null ? undefined : (triggerLabel ?? m.a11y_what_is_this())} className={triggerClassName ?? DEFAULT_TRIGGER} style={triggerStyle}>
           {children ?? <span aria-hidden="true">i</span>}
         </button>
       </PopoverTrigger>

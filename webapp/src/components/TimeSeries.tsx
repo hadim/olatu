@@ -2143,6 +2143,8 @@ export default function TimeSeries({
     host.addEventListener('touchend', commitGesture);
 
     const ro = new ResizeObserver(() => {
+      // A hidden tab (spec 0025 §2) measures 0: keep the plots as they are, showing it fires again.
+      if (!host.clientWidth) return;
       const w = plotWidth();
       // Height is width-dependent too (panelHeight): a rotation from portrait to landscape must
       // grow the panels back, not just widen them.

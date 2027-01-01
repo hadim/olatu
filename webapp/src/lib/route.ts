@@ -7,9 +7,17 @@
 
 import { useSyncExternalStore } from 'react';
 
-export type Route = 'home' | 'legal' | 'privacy' | 'contact';
+/** The dashboard's tabs; a desktop shows all three at once. */
+export type Tab = 'home' | 'charts' | 'tides';
+export type LegalRoute = 'legal' | 'privacy' | 'contact';
+export type Route = Tab | LegalRoute;
 
-const PAGES: readonly Route[] = ['legal', 'privacy', 'contact'];
+// `charts` and `tides` are the phone's second and third tabs (spec 0025 §2), so the system's back
+// gesture leaves a tab and a link can open one. A desktop shows the whole dashboard for all three.
+const PAGES: readonly Route[] = ['charts', 'tides', 'legal', 'privacy', 'contact'];
+
+/** The dashboard, whichever tab it is on (as opposed to a legal page). */
+export const isDashboard = (route: Route): route is Tab => route === 'home' || route === 'charts' || route === 'tides';
 
 export function parseRoute(): Route {
   const h = window.location.hash.replace(/^#\/?/, '').toLowerCase();
