@@ -267,6 +267,10 @@ One-time seed of the bucket: `pixi run update --campaign 06403 --seed-src /Users
   resizes a uPlot must skip that. A tab's scroll position is saved on the **click**, before `href="#"`
   scrolls the page. Settings (language, theme, units) and the place sheet hold what is set rarely;
   `Glossary` has no trigger, `App` must keep it mounted for `openGlossary()`.
+- **The next tide opens the page (spec 0027).** `NextTides` gives the next TWO extrema (hour + time
+  left) from the whole list, never from the day drawn: today's curve ends at midnight, the next tide
+  may not. It leads on both layouts; keep `TideSkeleton` the height of what it stands for, or the
+  cards jump when the tide file lands.
 - **Mobile is a layout mode, not a second UI (spec 0017).** Only the **page shell** pays for the
   screen edge on a phone (`px-3 sm:px-5`); cards/zones shrink their own padding instead of stacking
   a third inset, and a chart card's padding is **`--ts-pad`** (styles.css) because the day
@@ -424,7 +428,7 @@ Shipped and live at **olatu.io** — foundation → PWA → analytics/legal → 
 webapp → units/settings + wind-UX polish → Current Conditions density → touch charts → mobile layout
 → rain accumulation → instant load from the local tier cache → CI outage tolerance → chart axis on the clock
 → CANDHIS through its API only, with sea-temperature history from 2021 → wave steepness, on the
-charts and in Current Conditions → a silent buoy makes no claims → two cards and phone tabs → charts in three cards (specs 0001–0026). The full feature-by-feature history is in
+charts and in Current Conditions → a silent buoy makes no claims → two cards and phone tabs → charts in three cards → the next tide first (specs 0001–0027). The full feature-by-feature history is in
 **[docs/HISTORY.md](docs/HISTORY.md)**; the spec index + statuses are in [specs/README.md](specs/README.md).
 
 **Open owner TODO:** CI is **keyless again** since 2026-09-04 — the bucket's trusted publisher

@@ -262,7 +262,6 @@
   "shore_offshore": "Vent offshore, face à la houle",
   "shore_onshore": "Vent onshore, dans le sens de la houle",
   "shore_cross": "Vent latéral par rapport à la houle",
-  "tides_next_high": "Prochaine pleine mer",
   "tides_legend": "Pleines mers en clair, basses mers en gris",
   "tides_coef_max": "coef. max",
   "tides_none": "Pas de prédictions de marée pour cette bouée.",

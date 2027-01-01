@@ -262,7 +262,6 @@
   "shore_offshore": "Viento offshore, contra el oleaje",
   "shore_onshore": "Viento onshore, a favor del oleaje",
   "shore_cross": "Viento lateral respecto al oleaje",
-  "tides_next_high": "Próxima pleamar",
   "tides_legend": "Pleamares en claro, bajamares en gris",
   "tides_coef_max": "coef. máx.",
   "tides_none": "No hay predicciones de marea para esta boya.",

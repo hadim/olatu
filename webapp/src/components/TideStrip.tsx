@@ -1,5 +1,6 @@
-// Today's tide, under the two cards (spec 0025 §5): the state in words, the day's curve, and how big
-// the tide is. Marnage in metres leads, because it is the water HERE; the coefficient follows, a
+// Today's tide (spec 0025 §5, 0027). On a desktop one strip opens the page: the next high and low
+// water, the day's curve, and how big the tide is. On a phone `NextTidesCard` opens it and the curve
+// follows the two cards, so the waves and the wind stay on the first screen. Marnage in metres leads, because it is the water HERE; the coefficient follows, a
 // national index referenced to Brest (spec 0008 §11). The sun closes the line: it is the other
 // thing that decides when to go.
 //
@@ -10,12 +11,13 @@ import { useMemo } from 'react';
 import { useLocale, type MessageKey } from '@/lib/i18n';
 import { useUnits } from '@/lib/units';
 import { m } from '@/paraglide/messages';
-import { fmtCountdown, fmtNumber, fmtTimeOfDay } from '../lib/format';
+import { cn } from '@/lib/utils';
+import { fmtNumber, fmtTimeOfDay } from '../lib/format';
 import { routeHref } from '../lib/route';
 import { useNow } from '../lib/useNow';
-import { usePhone } from '../lib/usePhone';
 import { sunTimes } from '../lib/sun';
 import { groupTidesByDay, tidePhase, zonedDayIndex, type TidePhaseLabel, type Tides } from '../lib/tides';
+import NextTides from './NextTides';
 import Term from './Term';
 import TideCalendar from './TideCalendar';
 import TideDayCurve from './TideDayCurve';
@@ -58,18 +60,30 @@ export function SunLine({ now, lat, lon, tz }: { now: number; lat: number; lon: 
   );
 }
 
-export default function TideStrip({ tides, tz, lat, lon }: { tides: Tides | null; tz: string; lat: number; lon: number }) {
-  const { locale } = useLocale();
-  const { units } = useUnits();
+/** The tide's own card, the same wherever it leads. */
+export const TIDE_CARD =
+  'rounded-[1.1rem] border border-[color-mix(in_oklab,var(--c-tide)_26%,var(--hairline))] bg-[color-mix(in_oklab,var(--c-tide)_9%,var(--surface))] px-4 py-3';
+
+/** The phone's first card. The whole of it opens the Tides tab. */
+export function NextTidesCard({ tides, tz }: { tides: Tides | null; tz: string }) {
+  useLocale();
   const now = useNow(30_000);
-  const phone = usePhone();
+  if (!tides || !tidePhase(tides.events, now)) return null;
+  return (
+    <a href={routeHref('tides')} className={cn(TIDE_CARD, 'mb-3 block no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent')}>
+      <NextTides events={tides.events} now={now} tz={tz} />
+    </a>
+  );
+}
+
+export default function TideStrip({ tides, tz, lat, lon, phone }: { tides: Tides | null; tz: string; lat: number; lon: number; phone: boolean }) {
+  const { locale } = useLocale();
+  const now = useNow(30_000);
   const days = useMemo(() => (tides ? groupTidesByDay(tides.events, tz) : null), [tides, tz]);
   const phase = tides ? tidePhase(tides.events, now) : null;
   if (!tides || !phase) return null;
 
   const state = m[PHASE_KEY[phase.label]]();
-  const nextWord = phase.next.kind === 'high' ? m.tide_high() : m.tide_low();
-  const next = `${nextWord} ${fmtTimeOfDay(phase.next.t, locale, tz, units.clock)}`;
   const di = zonedDayIndex(now, tz);
   // The strip draws the whole day, so it gives the day's tide, the same figures as the Tides tab and
   // the calendar. The half-cycle under way is a little smaller or bigger, and read as a mistake.
@@ -96,14 +110,13 @@ export default function TideStrip({ tides, tz, lat, lon }: { tides: Tides | null
   return (
     <section
       aria-label={m.tide_title()}
-      className="mt-3 grid grid-cols-[minmax(9.5rem,auto)_minmax(0,1fr)_auto] items-center gap-x-7 rounded-[1.1rem] border border-[color-mix(in_oklab,var(--c-tide)_26%,var(--hairline))] bg-[color-mix(in_oklab,var(--c-tide)_6%,var(--surface))] px-4 py-3"
+      className={cn(TIDE_CARD, 'mb-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-7')}
     >
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 font-display text-[0.86rem] font-semibold text-[color:var(--tide-ink)]">{m.tide_title()}</h2>
-        <span className="font-display text-[1.25rem] font-semibold leading-tight text-fg">{state}</span>
-        <span className="text-[0.84rem] text-muted">
-          {next}, {m.tide_in()} {fmtCountdown(phase.msToNext)}
-        </span>
+        <h2 className="m-0 font-display text-[0.95rem] font-semibold text-[color:var(--tide-ink)]">
+          {m.tide_title()} <span className="font-normal">{state.toLocaleLowerCase(locale)}</span>
+        </h2>
+        <NextTides events={tides.events} now={now} tz={tz} />
       </div>
       <TideDayCurve events={tides.events} di={di} tz={tz} now={now} className="h-[5.6rem]" />
       <div className="flex flex-col items-start gap-1.5">
