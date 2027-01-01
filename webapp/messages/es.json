@@ -11,6 +11,7 @@
   "cc_period": "Período del oleaje",
   "cc_steepness": "Peralte",
   "cc_direction": "Dirección del oleaje",
+  "cc_direction_short": "Dir. oleaje",
   "cc_spread": "Dispersión",
   "cc_sea_temp": "Temperatura del mar",
   "cc_sea_temp_short": "Temp. mar",
@@ -118,6 +119,7 @@
   "footer_updated": "actualizado el",
   "footer_data_title": "Datos Candhis (Cerema) — Licence Ouverte 2.0 (Etalab)",
   "footer_build_title": "Ver este commit desplegado en GitHub",
+  "footer_version": "Versión",
   "chart_reset": "Restablecer zoom",
   "chart_navigate": "Navegar",
   "chart_pan_back": "Retroceder en el tiempo",
@@ -200,6 +202,7 @@
   "cc_wind": "Viento",
   "cc_gust": "Racha",
   "cc_wind_dir": "Dirección del viento",
+  "cc_wind_dir_short": "Dir. viento",
   "cc_air_temp": "Temperatura del aire",
   "cc_air_temp_short": "Temp. aire",
   "cc_rain": "Lluvia",
@@ -278,7 +281,7 @@
   "settings_theme_dark": "Oscuro",
   "settings_theme_light": "Claro",
   "tides_calendar": "Calendario",
-  "footer_waves": "Olas:",
-  "footer_wind": "Viento:",
-  "footer_tides": "Mareas:"
+  "footer_waves": "Olas",
+  "footer_wind": "Viento",
+  "footer_tides": "Mareas"
 }

@@ -11,6 +11,7 @@
   "cc_period": "Swell period",
   "cc_steepness": "Steepness",
   "cc_direction": "Swell direction",
+  "cc_direction_short": "Swell dir.",
   "cc_spread": "Spread",
   "cc_sea_temp": "Sea temperature",
   "cc_sea_temp_short": "Sea temp.",
@@ -118,6 +119,7 @@
   "footer_updated": "updated",
   "footer_data_title": "Candhis data (Cerema) — Licence Ouverte 2.0 (Etalab)",
   "footer_build_title": "View this deployed commit on GitHub",
+  "footer_version": "Version",
   "chart_reset": "Reset zoom",
   "chart_navigate": "Navigate",
   "chart_pan_back": "Pan back in time",
@@ -200,6 +202,7 @@
   "cc_wind": "Wind",
   "cc_gust": "Gust",
   "cc_wind_dir": "Wind direction",
+  "cc_wind_dir_short": "Wind dir.",
   "cc_air_temp": "Air temperature",
   "cc_air_temp_short": "Air temp.",
   "cc_rain": "Rain",
@@ -278,7 +281,7 @@
   "settings_theme_dark": "Dark",
   "settings_theme_light": "Light",
   "tides_calendar": "Calendar",
-  "footer_waves": "Waves:",
-  "footer_wind": "Wind:",
-  "footer_tides": "Tides:"
+  "footer_waves": "Waves",
+  "footer_wind": "Wind",
+  "footer_tides": "Tides"
 }

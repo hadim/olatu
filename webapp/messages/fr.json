@@ -11,6 +11,7 @@
   "cc_period": "Période de la houle",
   "cc_steepness": "Cambrure",
   "cc_direction": "Direction de la houle",
+  "cc_direction_short": "Dir. houle",
   "cc_spread": "Étalement",
   "cc_sea_temp": "Température de la mer",
   "cc_sea_temp_short": "Temp. mer",
@@ -118,6 +119,7 @@
   "footer_updated": "mise à jour du",
   "footer_data_title": "Données Candhis (Cerema) — Licence Ouverte 2.0 (Etalab)",
   "footer_build_title": "Voir ce commit déployé sur GitHub",
+  "footer_version": "Version",
   "chart_reset": "Réinitialiser le zoom",
   "chart_navigate": "Naviguer",
   "chart_pan_back": "Reculer dans le temps",
@@ -200,6 +202,7 @@
   "cc_wind": "Vent",
   "cc_gust": "Rafale",
   "cc_wind_dir": "Direction du vent",
+  "cc_wind_dir_short": "Dir. vent",
   "cc_air_temp": "Température de l'air",
   "cc_air_temp_short": "Temp. air",
   "cc_rain": "Pluie",
@@ -278,7 +281,7 @@
   "settings_theme_dark": "Sombre",
   "settings_theme_light": "Clair",
   "tides_calendar": "Calendrier",
-  "footer_waves": "Vagues :",
-  "footer_wind": "Vent :",
-  "footer_tides": "Marées :"
+  "footer_waves": "Vagues",
+  "footer_wind": "Vent",
+  "footer_tides": "Marées"
 }

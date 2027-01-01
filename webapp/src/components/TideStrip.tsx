@@ -6,6 +6,7 @@
 // On a phone the strip is the way into the Tides tab; on a desktop the day-by-day view is the
 // calendar. Renders nothing for a buoy without tide data.
 
+import { useMemo } from 'react';
 import { useLocale, type MessageKey } from '@/lib/i18n';
 import { useUnits } from '@/lib/units';
 import { m } from '@/paraglide/messages';
@@ -14,7 +15,7 @@ import { routeHref } from '../lib/route';
 import { useNow } from '../lib/useNow';
 import { usePhone } from '../lib/usePhone';
 import { sunTimes } from '../lib/sun';
-import { tidePhase, zonedDayIndex, type TidePhaseLabel, type Tides } from '../lib/tides';
+import { groupTidesByDay, tidePhase, zonedDayIndex, type TidePhaseLabel, type Tides } from '../lib/tides';
 import Term from './Term';
 import TideCalendar from './TideCalendar';
 import TideDayCurve from './TideDayCurve';
@@ -62,6 +63,7 @@ export default function TideStrip({ tides, tz, lat, lon }: { tides: Tides | null
   const { units } = useUnits();
   const now = useNow(30_000);
   const phone = usePhone();
+  const days = useMemo(() => (tides ? groupTidesByDay(tides.events, tz) : null), [tides, tz]);
   const phase = tides ? tidePhase(tides.events, now) : null;
   if (!tides || !phase) return null;
 
@@ -69,6 +71,11 @@ export default function TideStrip({ tides, tz, lat, lon }: { tides: Tides | null
   const nextWord = phase.next.kind === 'high' ? m.tide_high() : m.tide_low();
   const next = `${nextWord} ${fmtTimeOfDay(phase.next.t, locale, tz, units.clock)}`;
   const di = zonedDayIndex(now, tz);
+  // The strip draws the whole day, so it gives the day's tide, the same figures as the Tides tab and
+  // the calendar. The half-cycle under way is a little smaller or bigger, and read as a mistake.
+  const day = days?.get(di);
+  const range = day?.marnage ?? phase.amplitude;
+  const coef = day?.coef ?? phase.coef;
 
   if (phone) {
     return (
@@ -77,7 +84,7 @@ export default function TideStrip({ tides, tz, lat, lon }: { tides: Tides | null
           <h2 className="m-0 font-display text-[1.02rem] font-semibold text-fg">
             {m.tide_title()} <span className="font-normal text-muted">{state.toLocaleLowerCase(locale)}</span>
           </h2>
-          <TideRange range={phase.amplitude} coef={phase.coef} />
+          <TideRange range={range} coef={coef} />
         </div>
         <a href={routeHref('tides')} aria-label={m.nav_tides()} className="block rounded-lg no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
           <TideDayCurve events={tides.events} di={di} tz={tz} now={now} className="h-[6.4rem]" />
@@ -100,7 +107,7 @@ export default function TideStrip({ tides, tz, lat, lon }: { tides: Tides | null
       </div>
       <TideDayCurve events={tides.events} di={di} tz={tz} now={now} className="h-[5.6rem]" />
       <div className="flex flex-col items-start gap-1.5">
-        <TideRange range={phase.amplitude} coef={phase.coef} />
+        <TideRange range={range} coef={coef} />
         <SunLine now={now} lat={lat} lon={lon} tz={tz} />
         <TideCalendar tides={tides} tz={tz} now={now} />
       </div>

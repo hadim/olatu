@@ -374,13 +374,18 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.14rem 0.45rem 0.14rem 0.34rem;
-  background: color-mix(in oklab, var(--surface) 88%, transparent);
-  border: 1px solid color-mix(in oklab, var(--c-wind) 45%, var(--divider));
+  padding: 0.14rem;
+  border: 1px solid transparent;
   border-radius: 999px;
   font: inherit;
   color: var(--text-2);
   white-space: nowrap;
+}
+/* At rest a bare diamond: a pill around it covered the town names it stands beside. */
+.locator-station:hover {
+  padding: 0.14rem 0.45rem 0.14rem 0.34rem;
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  border-color: color-mix(in oklab, var(--c-wind) 45%, var(--divider));
   box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.5);
 }
 .locator-station-dot {

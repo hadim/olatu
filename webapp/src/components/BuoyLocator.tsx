@@ -48,6 +48,10 @@ function rasterStyle(theme: string): unknown {
   };
 }
 
+/** Room a buoy's label takes around its dot, in px: half its height plus a station's, and its width. */
+const LABEL_CLEARANCE = 20;
+const LABEL_WIDTH = 150;
+
 export default function BuoyLocator({
   selected,
   onSelect,
@@ -69,6 +73,7 @@ export default function BuoyLocator({
     let map: MlMap | undefined;
     const created: MlMarker[] = [];
     let cancelled = false;
+    let foldCredits: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       const maplibre = await import('maplibre-gl');
       if (cancelled || !mapEl.current) return;
@@ -84,11 +89,14 @@ export default function BuoyLocator({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         style: rasterStyle(theme) as any,
         bounds: [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-        fitBoundsOptions: { padding: { top: 24, bottom: 44, left: 40, right: 40 } },
+        fitBoundsOptions: { padding: { top: 24, bottom: 60, left: 40, right: 40 } },
         attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
       });
+      // The credits open in full, then fold into their button: unfolded they cover the south coast.
+      const credits = mapEl.current.querySelector('.maplibregl-ctrl-attrib');
+      foldCredits = setTimeout(() => credits?.classList.remove('maplibregl-compact-show'), 5000);
       // Explore-able: scroll-wheel zoom + on-map +/- controls, no rotation.
       map.touchZoomRotate.disableRotation();
       map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right');
@@ -97,6 +105,7 @@ export default function BuoyLocator({
       // paired station sits on land relative to the offshore buoy. Non-interactive — the station
       // picker lives on the Land card; here they're purely for spatial context. Added first, so a
       // buoy's label always sits on top.
+      const stationMarkers: { lngLat: [number, number]; marker: MlMarker }[] = [];
       for (const s of STATIONS) {
         const el = document.createElement('div');
         el.className = 'locator-station';
@@ -107,7 +116,10 @@ export default function BuoyLocator({
         name.className = 'locator-station-name';
         name.textContent = s.label;
         el.append(dot, name);
-        created.push(new maplibre.Marker({ element: el, anchor: 'bottom' }).setLngLat([s.lon, s.lat]).addTo(map));
+        const lngLat: [number, number] = [s.lon, s.lat];
+        const marker = new maplibre.Marker({ element: el, anchor: 'center' }).setLngLat(lngLat).addTo(map);
+        created.push(marker);
+        stationMarkers.push({ lngLat, marker });
       }
 
       markers.current = {};
@@ -130,11 +142,27 @@ export default function BuoyLocator({
         markers.current[b.campaign_id] = el;
         created.push(new maplibre.Marker({ element: el, anchor: 'right', offset: [11, 0] }).setLngLat([b.lon, b.lat]).addTo(map));
       }
+      // Zoomed out, Socoa sits under its own buoy's label: hang a covered station just below it, and
+      // put it back in its exact place as soon as the zoom separates the two.
+      const uncover = () => {
+        if (!map) return;
+        for (const s of stationMarkers) {
+          const p = map.project(s.lngLat);
+          const over = BUOYS.map((b) => map!.project([b.lon, b.lat])).find(
+            (q) => Math.abs(q.y - p.y) < LABEL_CLEARANCE && p.x < q.x + LABEL_CLEARANCE && p.x > q.x - LABEL_WIDTH,
+          );
+          s.marker.setOffset([0, over ? over.y + LABEL_CLEARANCE - p.y : 0]);
+        }
+      };
+      uncover();
+      map.on('zoom', uncover);
+      map.on('resize', uncover);
       // initial active state
       for (const b of BUOYS) markers.current[b.campaign_id]?.classList.toggle('locator-marker--active', b.campaign_id === selected);
     })();
     return () => {
       cancelled = true;
+      clearTimeout(foldCredits);
       for (const m of created) m.remove();
       map?.remove();
     };
@@ -148,7 +176,7 @@ export default function BuoyLocator({
 
   return (
     <div
-      className="relative h-[22rem] w-full overflow-hidden rounded-2xl border border-line bg-surface-2"
+      className="relative h-[24rem] w-full overflow-hidden rounded-2xl border border-line bg-surface-2"
       ref={mapEl}
       aria-label={m.picker_map_label()}
       role="group"

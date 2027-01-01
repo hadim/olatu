@@ -630,15 +630,16 @@ function movingAvg(arr: (number | null)[], radius: number): (number | null)[] {
   return out;
 }
 
-// `cardKey` is the label the READOUT prints: the short form for the two temperatures, which are the
-// pair most often confused across realms and the pair least able to afford a wrapped label there.
+// `cardKey` is the label the READOUT prints: the short form for the temperatures and the
+// directions, the pairs most often confused across realms and the ones least able to afford a long
+// label there ("Direction du vent" ran into "SO · 220°" on a phone).
 const CARD_METRICS: { key: string; labelKey: MessageKey; cardKey?: MessageKey; unit?: string; digits?: number; dir?: boolean; pm?: boolean; icon: IconName; colorVar: string }[] = [
   { key: 'significant_wave_height_m', labelKey: 'cc_wave_height', unit: 'm', digits: 1, icon: 'waveHeight', colorVar: '--c-height' },
   { key: 'max_wave_height_m', labelKey: 'cc_max_wave', unit: 'm', digits: 1, icon: 'maxWave', colorVar: '--c-max' },
   { key: 'significant_period_s', labelKey: 'cc_period', unit: 's', digits: 1, icon: 'period', colorVar: '--c-period' },
   // Numbers only here, like every other row: the class word rides the on-plot bubble + the bands.
   { key: STEEPNESS_KEY, labelKey: 'cc_steepness', unit: '%', digits: 1, icon: 'steepness', colorVar: '--c-steep' },
-  { key: 'peak_direction_deg', labelKey: 'cc_direction', dir: true, icon: 'direction', colorVar: '--c-dir' },
+  { key: 'peak_direction_deg', labelKey: 'cc_direction', cardKey: 'cc_direction_short', dir: true, icon: 'direction', colorVar: '--c-dir' },
   { key: 'peak_directional_spread_deg', labelKey: 'cc_spread', unit: '°', digits: 0, pm: true, icon: 'spread', colorVar: '--c-dir' },
   { key: 'sea_temperature_c', labelKey: 'cc_sea_temp', cardKey: 'cc_sea_temp_short', unit: '°C', digits: 1, icon: 'temp', colorVar: '--c-temp' },
 ];
@@ -649,7 +650,7 @@ const CARD_METRICS: { key: string; labelKey: MessageKey; cardKey?: MessageKey; u
 const AIR_CARD_METRICS: { key: string; labelKey: MessageKey; cardKey?: MessageKey; dir?: boolean; icon: IconName; colorVar: string }[] = [
   { key: 'wind_speed_ms', labelKey: 'cc_wind', icon: 'wind', colorVar: '--c-wind' },
   { key: 'wind_gust_ms', labelKey: 'cc_gust', icon: 'wind', colorVar: '--c-wind' },
-  { key: 'wind_direction_deg', labelKey: 'cc_wind_dir', dir: true, icon: 'wind', colorVar: '--c-dir' },
+  { key: 'wind_direction_deg', labelKey: 'cc_wind_dir', cardKey: 'cc_wind_dir_short', dir: true, icon: 'wind', colorVar: '--c-dir' },
   { key: 'air_temperature_c', labelKey: 'cc_air_temp', cardKey: 'cc_air_temp_short', icon: 'temp', colorVar: '--c-airtemp' },
 ];
 // The compact strip in the pinned touch bar (spec 0017 §5): icon + value only, no labels — the
