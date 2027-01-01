@@ -12,7 +12,8 @@ entry here — keep CLAUDE.md a stable operating manual. Intent & decisions live
 ## 2027-01-01 — The wind loads before it is "unavailable"
 
 - On a first visit the Land card said "Wind data unavailable" until the station answered. `App` now
-  tells "on its way" (`windPending`, the card's own skeleton) from "failed" (`wind.data === null`).
+  tells "on its way" (`windPending`, the card's own skeleton) from "failed" (`wind.data === null`),
+  and the periodic refresh asks a failed station again. The empty Land charts follow the same rule.
 
 ## 2027-01-01 — The next tide comes first (spec 0027)
 

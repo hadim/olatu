@@ -370,13 +370,13 @@ export default function CurrentConditions({
             {wind && <Stamp realm="air" fresh={airFresh} stampMs={airStampMs} refreshedMs={Date.parse(wind.manifest.generated_at) || null} tz={tz} now={now} />}
           </div>
         </header>
-        {windPending ? (
+        {!wind ? (
           <>
-            <p className="sr-only" role="status">{m.cc_wind_loading()}</p>
-            <CardBodySkeleton items={5} />
+            <p role="status" className={windPending ? 'sr-only' : 'm-0 text-[0.86rem] text-muted'}>
+              {windPending ? m.cc_wind_loading() : manifest.wind || selectedStation ? m.cc_wind_unavailable() : m.cc_wind_none()}
+            </p>
+            {windPending && <CardBodySkeleton items={5} />}
           </>
-        ) : !wind ? (
-          <p className="m-0 text-[0.86rem] text-muted">{manifest.wind || selectedStation ? m.cc_wind_unavailable() : m.cc_wind_none()}</p>
         ) : airOff ? (
           <>
             <p className="m-0 text-[0.86rem] leading-snug text-muted">{lastReading(airStampMs)}</p>
