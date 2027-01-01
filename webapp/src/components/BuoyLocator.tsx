@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react';
 import type { Map as MlMap, Marker as MlMarker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useTheme } from '../lib/theme';
 import { useLocale } from '@/lib/i18n';
 import { m } from '@/paraglide/messages';
@@ -76,6 +77,9 @@ export default function BuoyLocator({
     (async () => {
       const maplibre = await import('maplibre-gl');
       if (cancelled || !mapEl.current) return;
+      // MapLibre derives its worker's URL from its own file name, which bundling changes, so the
+      // default one is a 404 in a build. Point it at the copy Vite emits.
+      maplibre.setWorkerUrl(maplibreWorkerUrl);
       // Open zoomed on the *selected* buoy (like the old static mini-map), not the
       // all-buoys overview — the segmented control + a scroll-out reveal the others,
       // and switching flies between them. `selected` is captured per theme-rebuild.
