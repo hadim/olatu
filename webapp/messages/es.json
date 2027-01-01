@@ -205,6 +205,7 @@
   "cc_pressure": "Presión",
   "cc_shore": "Viento / mar de fondo",
   "cc_wind_none": "Sin estación de viento cercana",
+  "cc_wind_loading": "Cargando el viento…",
   "cc_wind_unavailable": "Datos de viento no disponibles",
   "station_kind_coastal_semaphore": "semáforo costero",
   "station_kind_airport_plateau": "aeropuerto, meseta",

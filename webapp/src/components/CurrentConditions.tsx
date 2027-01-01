@@ -23,6 +23,7 @@ import { openGlossary } from '../lib/glossary';
 import { AlertIcon } from './icons';
 import Compass from './Compass';
 import InfoPopover from './InfoPopover';
+import { CardBodySkeleton } from './Skeletons';
 import StationPicker from './StationPicker';
 import SteepnessScale from './SteepnessScale';
 import Term from './Term';
@@ -227,12 +228,14 @@ const LIST = '[grid-area:list] grid gap-x-3 gap-y-3 @[30rem]/card:flex @[30rem]/
 const FOOT = 'mt-auto';
 
 export default function CurrentConditions({
-  campaign, latest, manifest, wind, defaultStation, selectedStation, onSelectStation, allBuoysSilent,
+  campaign, latest, manifest, wind, windPending, defaultStation, selectedStation, onSelectStation, allBuoysSilent,
 }: {
   campaign: string;
   latest: Series;
   manifest: Manifest;
   wind: WindData | null;
+  /** The station's first answer is on its way: load, don't say "unavailable". */
+  windPending: boolean;
   defaultStation: string | null;
   selectedStation: string | null;
   onSelectStation: (id: string, isDefault: boolean) => void;
@@ -368,7 +371,12 @@ export default function CurrentConditions({
           </div>
         </header>
         {!wind ? (
-          <p className="m-0 text-[0.86rem] text-muted">{manifest.wind || selectedStation ? m.cc_wind_unavailable() : m.cc_wind_none()}</p>
+          <>
+            <p role="status" className={windPending ? 'sr-only' : 'm-0 text-[0.86rem] text-muted'}>
+              {windPending ? m.cc_wind_loading() : manifest.wind || selectedStation ? m.cc_wind_unavailable() : m.cc_wind_none()}
+            </p>
+            {windPending && <CardBodySkeleton items={5} />}
+          </>
         ) : airOff ? (
           <>
             <p className="m-0 text-[0.86rem] leading-snug text-muted">{lastReading(airStampMs)}</p>

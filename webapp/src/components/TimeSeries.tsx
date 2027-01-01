@@ -792,6 +792,7 @@ export default function TimeSeries({
   tides,
   windStation = null,
   windHistory = null,
+  windHistoryPending = false,
   windYearFiles = {},
   windHourlyFiles = {},
 }: {
@@ -806,6 +807,7 @@ export default function TimeSeries({
   tides: Tides | null;
   windStation?: string | null;
   windHistory?: Columnar | null;
+  windHistoryPending?: boolean;
   windYearFiles?: Record<number, string>;
   windHourlyFiles?: Record<number, string>;
 }) {
@@ -894,6 +896,7 @@ export default function TimeSeries({
   const hourlyCache = useRef<Map<number, Columnar>>(new Map());
   // Paired wind station: its own detail tiers (same tiering as the buoy, station-keyed) + caches.
   const [windDetail, setWindDetail] = useState<Columnar | null>(null);
+  const [windBusy, setWindBusy] = useState(false); // its tiles are on the way
   const windDetailCache = useRef<Map<number, Columnar>>(new Map());
   const windHourlyCache = useRef<Map<number, Columnar>>(new Map());
   // Sea panels always; the paired station's Air panels only when a station is resolved (spec 0013).
@@ -1182,6 +1185,7 @@ export default function TimeSeries({
   useEffect(() => {
     if (!windStation) {
       setWindDetail(null);
+      setWindBusy(false);
       return;
     }
     const span = range.max - range.min;
@@ -1226,6 +1230,7 @@ export default function TimeSeries({
       }
       if (!cancelled && (fresh || !mergedStale)) setWindDetail(mergeColumnar(parts, WIND_DETAIL_COLUMNS));
     };
+    setWindBusy(true);
     (async () => {
       try {
         if (span <= DETAIL_30MIN) await loadTiles(windYearFiles, windDetailCache.current);
@@ -1234,12 +1239,26 @@ export default function TimeSeries({
       } catch (e) {
         console.error('Failed to load wind detail tier:', e);
         if (!cancelled) setWindDetail(null);
+      } finally {
+        if (!cancelled) setWindBusy(false);
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [windStation, range.min, range.max, windYearFiles, windHourlyFiles]);
+
+  // An empty Land panel says "loading" until its files have answered, then why it is empty. Only the
+  // text changes: the render effect reads the ref, because depending on the flag would rebuild every
+  // uPlot twice per zoom.
+  const airLoading = windBusy || windHistoryPending;
+  const airLoadingRef = useRef(airLoading);
+  airLoadingRef.current = airLoading;
+  useEffect(() => {
+    hostRef.current?.querySelectorAll<HTMLElement>('.chart-empty[data-air]').forEach((el) => {
+      el.textContent = airLoading ? m.cc_wind_loading() : el.dataset.air!;
+    });
+  }, [airLoading]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -2145,7 +2164,9 @@ export default function TimeSeries({
         const overlay = document.createElement('div');
         overlay.className = 'chart-empty';
         overlay.style.bottom = isLast ? '38px' : '0';
-        overlay.textContent = m[panel.emptyKey]();
+        const why = m[panel.emptyKey]();
+        if (panel.realm === 'air') overlay.dataset.air = why;
+        overlay.textContent = panel.realm === 'air' && airLoadingRef.current ? m.cc_wind_loading() : why;
         wrap.appendChild(overlay);
       }
     });

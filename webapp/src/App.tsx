@@ -85,6 +85,8 @@ export default function App() {
   // A failed tide file is asked for again by the periodic refresh, not only on a reload.
   const [tideTry, setTideTry] = useState(0);
   const tideFailedRef = useRef(false);
+  const [windTry, setWindTry] = useState(0); // same, for the station
+  const windFailedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   // Soft failure: the page IS showing data (painted from the local cache) but the network
   // copy didn't arrive. Distinct from `error`, which means "nothing to show at all".
@@ -100,8 +102,8 @@ export default function App() {
   // Paired wind station (spec 0013). Resolved per buoy = manifest default (nearest station) OR
   // the user's persisted per-buoy override. Loaded + tagged {campaign, station} like tides so a
   // buoy/station switch never pairs mismatched data.
-  const [wind, setWind] = useState<{ campaign: string; station: string; data: WindData } | null>(null);
-  const [windHistory, setWindHistory] = useState<{ campaign: string; station: string; cols: Columnar } | null>(null);
+  const [wind, setWind] = useState<{ campaign: string; station: string; data: WindData | null } | null>(null); // null = not settled yet; data null = failed
+  const [windHistory, setWindHistory] = useState<{ campaign: string; station: string; cols: Columnar | null } | null>(null); // same convention
   // Bumped after a station pick to re-derive the resolved station from storage.
   const [stationTick, setStationTick] = useState(0);
   const stationRef = useRef<string | null>(null);
@@ -191,6 +193,7 @@ export default function App() {
       if (c !== campaignRef.current) return; // buoy switched mid-flight
       setRefreshError(false);
       if (tideFailedRef.current) setTideTry((n) => n + 1);
+      if (windFailedRef.current) setWindTry((n) => n + 1);
       if (manifest.generated_at === generatedAtRef.current) return;
       const [latest, recent] = await Promise.all([loadLatest(c), loadRecent(c)]);
       if (c !== campaignRef.current) return;
@@ -207,7 +210,7 @@ export default function App() {
         const [wl, wm] = await Promise.all([loadWindLatest(st).catch(() => null), loadWindManifest(st).catch(() => null)]);
         if ((wl || wm) && st === stationRef.current && c === campaignRef.current) {
           setWind((w) => {
-            if (!w || w.station !== st || w.campaign !== c) return w;
+            if (!w?.data || w.station !== st || w.campaign !== c) return w;
             if (wm && wm.generated_at === w.data.manifest.generated_at && !wl) return w;
             return { campaign: c, station: st, data: { ...w.data, latest: wl ?? w.data.latest, manifest: wm ?? w.data.manifest } };
           });
@@ -252,9 +255,14 @@ export default function App() {
     [campaign, defaultStation, stationTick],
   );
   stationRef.current = stationId;
-  const windData = wind && wind.campaign === campaign && wind.station === stationId ? wind.data : null;
+  const windSettled = !!wind && wind.campaign === campaign && wind.station === stationId;
+  const windData = windSettled ? wind.data : null;
+  // "Unavailable" is a claim about the station; while its first answer is on the way it is not ours to make.
+  const windPending = !!stationId && !windSettled;
+  windFailedRef.current = windSettled && !windData;
   const windHistCols =
     windHistory && windHistory.campaign === campaign && windHistory.station === stationId ? windHistory.cols : null;
+  const windHistPending = !!stationId && !(windHistory && windHistory.campaign === campaign && windHistory.station === stationId);
 
   // Every buoy's last sign of life: the switcher's dots, and "is it this buoy or all of them?".
   const activity = useBuoyActivity();
@@ -356,7 +364,7 @@ export default function App() {
   // resolved station so a station override reloads it; tagged {campaign, station} for race safety.
   useEffect(() => {
     let cancelled = false;
-    setWind(null);
+    setWind((w) => (w && w.campaign === campaign && w.station === stationId ? w : null)); // a retry keeps saying "unavailable"
     if (!stationId) return;
     const buoy = buoyInfo(campaign);
     const dist = stationsForBuoy(buoy.lat, buoy.lon).find((s) => s.id === stationId)?.distanceKm ?? 0;
@@ -374,12 +382,12 @@ export default function App() {
       })
       .catch((e) => {
         console.error('Failed to load wind station:', e);
-        if (!cancelled) setWind((w) => (w && w.campaign === campaign && w.station === stationId ? w : null)); // keep a cached paint; else → empty-state
+        if (!cancelled) setWind((w) => (w && w.campaign === campaign && w.station === stationId ? w : { campaign, station: stationId, data: null })); // keep a cached paint; else → empty-state
       });
     return () => {
       cancelled = true;
     };
-  }, [campaign, stationId]);
+  }, [campaign, stationId, windTry]);
 
   // Wind history (daily means) for the charts, keyed by station. Best-effort like the buoy history.
   useEffect(() => {
@@ -394,11 +402,12 @@ export default function App() {
       })
       .catch((e) => {
         console.error('Failed to load wind history (daily.parquet):', e);
+        if (!cancelled) setWindHistory((h) => h ?? { campaign, station: stationId, cols: null }); // a cached paint stands
       });
     return () => {
       cancelled = true;
     };
-  }, [campaign, stationId]);
+  }, [campaign, stationId, windTry]);
 
   if (!isDashboard(route)) {
     return (
@@ -467,6 +476,7 @@ export default function App() {
                   latest={ready.latest}
                   manifest={ready.manifest}
                   wind={windData}
+                  windPending={windPending}
                   defaultStation={defaultStation}
                   selectedStation={stationId}
                   onSelectStation={onSelectStation}
@@ -495,6 +505,7 @@ export default function App() {
                     tides={tideData}
                     windStation={windData ? windData.station : null}
                     windHistory={windHistCols}
+                    windHistoryPending={windHistPending}
                     windYearFiles={windYearFiles}
                     windHourlyFiles={windHourlyFiles}
                   />
