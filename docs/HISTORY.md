@@ -9,6 +9,11 @@ entry here — keep CLAUDE.md a stable operating manual. Intent & decisions live
 
 ---
 
+## 2027-01-02 — The tide under Sea and Land (spec 0028)
+
+- Sea and Land open the page again on both layouts and the tide follows. On a phone the next two tides
+  and the day's curve are one card (`TideStrip phone`); `NextTidesCard` is gone.
+
 ## 2027-01-01 — The wind loads before it is "unavailable"
 
 - On a first visit the Land card said "Wind data unavailable" until the station answered. `App` now
