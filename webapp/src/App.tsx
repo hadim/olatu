@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TopBar, { PlainTopBar } from './components/TopBar';
 import TabBar from './components/TabBar';
 import CurrentConditions from './components/CurrentConditions';
-import TideStrip, { NextTidesCard, TideUnavailable } from './components/TideStrip';
+import TideStrip, { TideUnavailable } from './components/TideStrip';
 import TidesPage from './components/TidesPage';
 import TimeSeries from './components/TimeSeries';
 import Glossary from './components/Glossary';
@@ -242,7 +242,7 @@ export default function App() {
   const ready = data && data.campaign === campaign ? data : null;
   const histCols = history && history.campaign === campaign ? history.cols : null;
   const tideData = tides && tides.campaign === campaign ? tides.tides : null;
-  // The tide opens the page, so its room is held while it loads: the cards must not jump down.
+  // The tide's room is held while it loads: the charts under it must not jump down.
   const tidePending = !!ready?.manifest.tide && tides?.campaign !== campaign;
   const tideFailed = !!ready?.manifest.tide && !tidePending && !tideData;
   tideFailedRef.current = tideFailed;
@@ -452,7 +452,7 @@ export default function App() {
         {!error && !ready && (
           <>
             <p className="sr-only" role="status">{m.state_loading()}</p>
-            {shows('home') && <><TideSkeleton /><CardsSkeleton /></>}
+            {shows('home') && <><CardsSkeleton /><div className="mt-3"><TideSkeleton curve /></div></>}
             {shows('charts') && <ChartsSkeleton />}
           </>
         )}
@@ -461,16 +461,6 @@ export default function App() {
           <>
             {shows('home') && (
               <>
-                {/* The next tide first (spec 0027): whole strip on a desktop, two figures on a phone. */}
-                {tidePending ? (
-                  <TideSkeleton />
-                ) : tideFailed ? (
-                  <TideUnavailable />
-                ) : phone ? (
-                  <NextTidesCard tides={tideData} tz={ready.manifest.timezone} />
-                ) : (
-                  <TideStrip phone={false} tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />
-                )}
                 <CurrentConditions
                   campaign={campaign}
                   latest={ready.latest}
@@ -482,7 +472,16 @@ export default function App() {
                   onSelectStation={onSelectStation}
                   allBuoysSilent={allSilent(activity, Date.now())}
                 />
-                {phone && <TideStrip phone tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />}
+                {/* The tide under the two cards (spec 0028). No port here: no room taken. */}
+                <div className="mt-3 empty:hidden">
+                  {tidePending ? (
+                    <TideSkeleton curve />
+                  ) : tideFailed ? (
+                    <TideUnavailable />
+                  ) : (
+                    <TideStrip phone={phone} tides={tideData} tz={ready.manifest.timezone} lat={lat} lon={lon} />
+                  )}
+                </div>
               </>
             )}
 

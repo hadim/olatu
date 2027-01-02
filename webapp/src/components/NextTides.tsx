@@ -1,6 +1,6 @@
 // The next high and low water (spec 0027): which comes first, at what time, and in how long. The
-// first thing on the page, because it is the first thing asked of it. Always the next TWO extrema,
-// so both answers are there whatever the state of the tide, and across midnight: today's curve
+// first thing the tide card says, because it is the first thing asked of it. Always the next TWO
+// extrema, so both answers are there whatever the state of the tide, and across midnight: today's curve
 // stops at 24:00, the next tide does not.
 
 import { useLocale } from '@/lib/i18n';
